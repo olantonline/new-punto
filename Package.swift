@@ -34,7 +34,8 @@ let package = Package(
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("Vision"),
-                .linkedFramework("NaturalLanguage")
+                .linkedFramework("NaturalLanguage"),
+                .linkedFramework("AVKit")
             ]
         ),
         .executableTarget(

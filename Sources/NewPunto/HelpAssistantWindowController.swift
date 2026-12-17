@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import AVKit
 import Foundation
 import PuntoCore
 
@@ -27,6 +29,9 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
     private var topicSubtitleLabel: NSTextField!
     private var topicTextView: NSTextView!
     private var topicScrollView: NSScrollView!
+    private var videoContainer: NSView!
+    private var playerView: AVPlayerView!
+    private var videoPlayer: AVPlayer?
     private var quickActionButton: NSButton!
 
     private var aiModeLabel: NSTextField!
@@ -251,10 +256,13 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
         topicTextView = tv
         topicTextView.font = NSFont.systemFont(ofSize: 13.5)
 
+        videoContainer = buildVideoPlayerPane()
+        videoContainer.isHidden = true
+
         quickActionButton = NSButton(title: "", target: self, action: #selector(triggerQuickAction))
         quickActionButton.bezelStyle = .rounded
 
-        for v in [topicTitleLabel!, topicSubtitleLabel!, topicScrollView!, quickActionButton!] {
+        for v in [topicTitleLabel!, topicSubtitleLabel!, topicScrollView!, videoContainer!, quickActionButton!] {
             v.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(v)
         }
@@ -273,10 +281,86 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
             topicScrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
             topicScrollView.bottomAnchor.constraint(equalTo: quickActionButton.topAnchor, constant: -10),
 
+            videoContainer.topAnchor.constraint(equalTo: topicSubtitleLabel.bottomAnchor, constant: 10),
+            videoContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            videoContainer.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            videoContainer.bottomAnchor.constraint(equalTo: quickActionButton.topAnchor, constant: -10),
+
             quickActionButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
             quickActionButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -14)
         ])
         return container
+    }
+
+    private func buildVideoPlayerPane() -> NSView {
+        let box = NSView()
+
+        playerView = AVPlayerView()
+        playerView.controlsStyle = .inline
+        playerView.showsFullScreenToggleButton = true
+
+        let chapters: [(title: String, seconds: Double)] = [
+            ("1. Панель", 0.0),
+            ("2. Доступ", 18.9),
+            ("3. Авто", 33.9),
+            ("4. Голос", 49.4),
+            ("5. DeepSeek", 63.7),
+            ("6. Переводчик", 77.3),
+            ("7. Обновления", 91.8)
+        ]
+
+        let row1 = NSStackView()
+        row1.orientation = .horizontal
+        row1.spacing = 6
+        for (idx, ch) in chapters.prefix(4).enumerated() {
+            let btn = NSButton(title: ch.title, target: self, action: #selector(seekToChapter(_:)))
+            btn.tag = idx
+            btn.bezelStyle = .rounded
+            btn.controlSize = .small
+            row1.addArrangedSubview(btn)
+        }
+
+        let row2 = NSStackView()
+        row2.orientation = .horizontal
+        row2.spacing = 6
+        for (idx, ch) in chapters.dropFirst(4).enumerated() {
+            let btn = NSButton(title: ch.title, target: self, action: #selector(seekToChapter(_:)))
+            btn.tag = idx + 4
+            btn.bezelStyle = .rounded
+            btn.controlSize = .small
+            row2.addArrangedSubview(btn)
+        }
+        let openExtBtn = NSButton(title: "Открыть в плеере", target: self, action: #selector(openVideoExternally))
+        openExtBtn.bezelStyle = .rounded
+        openExtBtn.controlSize = .small
+        row2.addArrangedSubview(openExtBtn)
+
+        let chaptersHeader = NSTextField(labelWithString: "Главы видеоинструкции (нажмите для перехода):")
+        chaptersHeader.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        chaptersHeader.textColor = .secondaryLabelColor
+
+        for v in [playerView!, chaptersHeader, row1, row2] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            box.addSubview(v)
+        }
+
+        NSLayoutConstraint.activate([
+            playerView.topAnchor.constraint(equalTo: box.topAnchor),
+            playerView.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            playerView.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            playerView.bottomAnchor.constraint(equalTo: chaptersHeader.topAnchor, constant: -10),
+
+            chaptersHeader.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
+            chaptersHeader.bottomAnchor.constraint(equalTo: row1.topAnchor, constant: -6),
+
+            row1.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
+            row1.bottomAnchor.constraint(equalTo: row2.topAnchor, constant: -6),
+
+            row2.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 4),
+            row2.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -4)
+        ])
+
+        return box
     }
 
     private func buildAssistantPane() -> NSView {
@@ -385,6 +469,18 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
         let topic = topics[selectedTopicIndex]
         topicTitleLabel.stringValue = topic.title
         topicSubtitleLabel.stringValue = topic.subtitle
+
+        if topic.id == "video" {
+            topicScrollView.isHidden = true
+            videoContainer.isHidden = false
+            quickActionButton.isHidden = true
+            ensureVideoLoaded()
+            return
+        }
+
+        videoPlayer?.pause()
+        videoContainer.isHidden = true
+        topicScrollView.isHidden = false
 
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 13.5),
@@ -563,8 +659,35 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
         onOpenSettingsTab("ai")
     }
 
+    private func ensureVideoLoaded() {
+        if videoPlayer != nil { return }
+        guard let url = Bundle.main.url(forResource: "NewPunto-Guide", withExtension: "mp4") else {
+            return
+        }
+        let player = AVPlayer(url: url)
+        self.videoPlayer = player
+        self.playerView.player = player
+    }
+
+    @objc private func seekToChapter(_ sender: NSButton) {
+        let offsets = [0.0, 18.9, 33.9, 49.4, 63.7, 77.3, 91.8]
+        guard sender.tag >= 0 && sender.tag < offsets.count else { return }
+        ensureVideoLoaded()
+        let time = CMTime(seconds: offsets[sender.tag], preferredTimescale: 600)
+        videoPlayer?.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+        videoPlayer?.play()
+    }
+
+    @objc private func openVideoExternally() {
+        videoPlayer?.pause()
+        if let url = Bundle.main.url(forResource: "NewPunto-Guide", withExtension: "mp4") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     func windowWillClose(_ notification: Notification) {
         voiceController.stop()
+        videoPlayer?.pause()
     }
 
     func windowDidResize(_ notification: Notification) {

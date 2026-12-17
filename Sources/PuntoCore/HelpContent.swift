@@ -36,6 +36,25 @@ public struct HelpTopic: Identifiable, Equatable, Sendable {
 public enum HelpKnowledgeBase {
     public static let topics: [HelpTopic] = [
         HelpTopic(
+            id: "video",
+            symbolName: "play.rectangle.fill",
+            title: "Видеоинструкция (1:43)",
+            subtitle: "Наглядный видеоразбор на русском языке с озвучкой",
+            body: """
+            Встроенная видеоинструкция (1 мин 43 сек) на русском языке показывает работу всех основных функций NewPunto:
+            1. Значки вверху экрана ([⇄] RU/EN, пауза, ожидание прав)
+            2. Выдача «Универсального доступа» и команда tccutil
+            3. Автопереключение раскладки (ghbdtn → привет) и горячие клавиши
+            4. Быстрое дообучение голосом и по правой кнопке мыши
+            5. Подключение DeepSeek / Ollama / OpenAI / Gemini
+            6. Встроенный переводчик текста и скриншотов (⌃⌥T, ⌃⌥S + Apple Vision OCR)
+            7. Голосовой ИИ-ассистент и еженедельные автообновления
+            """,
+            quickActionTitle: nil,
+            quickActionId: nil,
+            keywords: ["видео", "видеоинструкция", "ролик", "смотреть", "обзор", "как работает"]
+        ),
+        HelpTopic(
             id: "quickstart",
             symbolName: "play.circle.fill",
             title: "Быстрый старт и доступ",

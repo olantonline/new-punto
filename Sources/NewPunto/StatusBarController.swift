@@ -225,6 +225,14 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         helpItem.target = self
         menu.addItem(helpItem)
 
+        let videoItem = NSMenuItem(
+            title: "🎬 Видеоинструкция (1:43)…",
+            action: #selector(openVideoGuide),
+            keyEquivalent: ""
+        )
+        videoItem.target = self
+        menu.addItem(videoItem)
+
         let aiSettingsItem = NSMenuItem(
             title: "Ключ DeepSeek и обучение ИИ…",
             action: #selector(openAISettings),
@@ -321,6 +329,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func openHelpAssistant() {
         helpWindow.show()
+    }
+
+    @objc private func openVideoGuide() {
+        helpWindow.show(topicId: "video")
     }
 
     @objc private func openAISettings() {
