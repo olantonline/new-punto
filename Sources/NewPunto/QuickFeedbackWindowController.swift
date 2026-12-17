@@ -122,23 +122,24 @@ final class QuickFeedbackWindowController: NSObject, NSWindowDelegate {
         quickRow.orientation = .horizontal
         quickRow.spacing = 6
 
-        feedbackTextView = NSTextView(frame: NSRect(x: 0, y: 0, width: 430, height: 120))
+        let scroll = NSTextView.scrollableTextView()
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        scroll.borderType = .bezelBorder
+
+        feedbackTextView = (scroll.documentView as? NSTextView) ?? NSTextView()
         feedbackTextView.minSize = NSSize(width: 0, height: 0)
         feedbackTextView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         feedbackTextView.isVerticallyResizable = true
         feedbackTextView.isHorizontallyResizable = false
         feedbackTextView.autoresizingMask = [.width]
-        feedbackTextView.textContainer?.containerSize = NSSize(width: 430, height: CGFloat.greatestFiniteMagnitude)
         feedbackTextView.textContainer?.widthTracksTextView = true
+        feedbackTextView.textContainer?.lineFragmentPadding = 4
         feedbackTextView.textColor = .labelColor
         feedbackTextView.font = NSFont.systemFont(ofSize: 13)
-        feedbackTextView.textContainerInset = NSSize(width: 8, height: 8)
+        feedbackTextView.textContainerInset = NSSize(width: 10, height: 10)
         feedbackTextView.isRichText = false
-
-        let scroll = NSScrollView()
-        scroll.documentView = feedbackTextView
-        scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
 
         let hintLabel = NSTextField(labelWithString: "Примеры: «не переключай слово докер», «исправляй ghbdtn на привет», «отключи в этом приложении»")
         hintLabel.font = NSFont.systemFont(ofSize: 11)

@@ -89,16 +89,34 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
         refreshAIModeBanner()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async { [weak self] in
+            self?.syncTextViewWidths()
+        }
+    }
+
+    private func syncTextViewWidths() {
+        if let scroll = topicScrollView {
+            let w = max(240, scroll.contentSize.width)
+            topicTextView.setFrameSize(NSSize(width: w, height: topicTextView.frame.height))
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+        if let scroll = chatScrollView {
+            let w = max(240, scroll.contentSize.width)
+            chatTextView.setFrameSize(NSSize(width: w, height: chatTextView.frame.height))
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: scroll.contentView.bounds.origin.y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
     }
 
     private func buildWindow() {
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 990, height: 630),
+            contentRect: NSRect(x: 0, y: 0, width: 1060, height: 660),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        win.minSize = NSSize(width: 820, height: 520)
+        win.minSize = NSSize(width: 900, height: 540)
         win.title = "NewPunto \(updateManager.localVersion) — Инструкция и ИИ-ассистент"
         win.center()
         win.isReleasedWhenClosed = false
@@ -124,7 +142,7 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
             sidebar.topAnchor.constraint(equalTo: root.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 255),
+            sidebar.widthAnchor.constraint(equalToConstant: 275),
 
             sep1.topAnchor.constraint(equalTo: root.topAnchor),
             sep1.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -134,7 +152,7 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
             reader.topAnchor.constraint(equalTo: root.topAnchor),
             reader.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             reader.leadingAnchor.constraint(equalTo: sep1.trailingAnchor),
-            reader.widthAnchor.constraint(greaterThanOrEqualToConstant: 340),
+            reader.widthAnchor.constraint(greaterThanOrEqualToConstant: 360),
 
             sep2.topAnchor.constraint(equalTo: root.topAnchor),
             sep2.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -145,7 +163,7 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
             assistant.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             assistant.leadingAnchor.constraint(equalTo: sep2.trailingAnchor),
             assistant.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            assistant.widthAnchor.constraint(equalToConstant: 375)
+            assistant.widthAnchor.constraint(equalToConstant: 390)
         ])
 
         self.window = win
@@ -159,7 +177,7 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
 
         topicsTable = NSTableView()
         let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("topicCol"))
-        col.width = 235
+        col.width = 255
         topicsTable.addTableColumn(col)
         topicsTable.headerView = nil
         topicsTable.rowHeight = 36
@@ -187,26 +205,35 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
         return container
     }
 
-    private func makeResizableTextView(editable: Bool, backgroundColor: NSColor?) -> NSTextView {
-        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 330, height: 240))
+    private func makeScrollableTextView(editable: Bool, backgroundColor: NSColor?, borderType: NSBorderType) -> (NSScrollView, NSTextView) {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        scroll.borderType = borderType
+
+        let tv = (scroll.documentView as? NSTextView) ?? NSTextView()
         tv.isEditable = editable
         tv.isSelectable = true
+        tv.isRichText = false
+        tv.isHorizontallyResizable = false
+        tv.isVerticallyResizable = true
         tv.minSize = NSSize(width: 0, height: 0)
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        tv.isVerticallyResizable = true
-        tv.isHorizontallyResizable = false
         tv.autoresizingMask = [.width]
-        tv.textContainer?.containerSize = NSSize(width: 330, height: CGFloat.greatestFiniteMagnitude)
         tv.textContainer?.widthTracksTextView = true
+        tv.textContainer?.lineFragmentPadding = 4
+        tv.textContainerInset = NSSize(width: 10, height: 10)
         tv.textColor = .labelColor
-        tv.textContainerInset = NSSize(width: 8, height: 8)
         if let backgroundColor {
+            scroll.drawsBackground = true
             tv.drawsBackground = true
             tv.backgroundColor = backgroundColor
         } else {
+            scroll.drawsBackground = false
             tv.drawsBackground = false
         }
-        return tv
+        return (scroll, tv)
     }
 
     private func buildTopicReader() -> NSView {
@@ -219,14 +246,10 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
         topicSubtitleLabel.font = NSFont.systemFont(ofSize: 12)
         topicSubtitleLabel.textColor = .secondaryLabelColor
 
-        topicTextView = makeResizableTextView(editable: false, backgroundColor: nil)
+        let (scroll, tv) = makeScrollableTextView(editable: false, backgroundColor: nil, borderType: .noBorder)
+        topicScrollView = scroll
+        topicTextView = tv
         topicTextView.font = NSFont.systemFont(ofSize: 13.5)
-
-        topicScrollView = NSScrollView()
-        topicScrollView.documentView = topicTextView
-        topicScrollView.hasVerticalScroller = true
-        topicScrollView.drawsBackground = false
-        topicScrollView.borderType = .noBorder
 
         quickActionButton = NSButton(title: "", target: self, action: #selector(triggerQuickAction))
         quickActionButton.bezelStyle = .rounded
@@ -294,13 +317,14 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
             quickStack.addArrangedSubview(btn)
         }
 
-        chatTextView = makeResizableTextView(editable: false, backgroundColor: NSColor.textBackgroundColor)
+        let (cScroll, cText) = makeScrollableTextView(
+            editable: false,
+            backgroundColor: NSColor.textBackgroundColor,
+            borderType: .bezelBorder
+        )
+        chatScrollView = cScroll
+        chatTextView = cText
         chatTextView.font = NSFont.systemFont(ofSize: 12.5)
-
-        chatScrollView = NSScrollView()
-        chatScrollView.documentView = chatTextView
-        chatScrollView.hasVerticalScroller = true
-        chatScrollView.borderType = .bezelBorder
 
         questionInput = NSTextField()
         questionInput.placeholderString = "Спросите про любую функцию…"
@@ -367,7 +391,10 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
             .foregroundColor: NSColor.labelColor
         ]
         topicTextView.textStorage?.setAttributedString(NSAttributedString(string: topic.body, attributes: attrs))
+        topicTextView.setFrameSize(NSSize(width: max(240, topicScrollView.contentSize.width), height: topicTextView.frame.height))
         topicTextView.scrollToBeginningOfDocument(nil)
+        topicScrollView.contentView.scroll(to: .zero)
+        topicScrollView.reflectScrolledClipView(topicScrollView.contentView)
 
         if let actionTitle = topic.quickActionTitle, topic.quickActionId != nil {
             quickActionButton.title = actionTitle
@@ -433,6 +460,9 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
         ]
         storage.append(NSAttributedString(string: "\(sender):\n", attributes: senderAttrs))
         storage.append(NSAttributedString(string: text, attributes: bodyAttrs))
+        chatTextView.setFrameSize(NSSize(width: max(240, chatScrollView.contentSize.width), height: chatTextView.frame.height))
+        chatScrollView.contentView.scroll(to: NSPoint(x: 0, y: chatScrollView.contentView.bounds.origin.y))
+        chatScrollView.reflectScrolledClipView(chatScrollView.contentView)
         chatTextView.scrollToEndOfDocument(nil)
     }
 
@@ -533,6 +563,10 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
 
     func windowWillClose(_ notification: Notification) {
         voiceController.stop()
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        syncTextViewWidths()
     }
 
     // MARK: - NSTableViewDataSource & Delegate

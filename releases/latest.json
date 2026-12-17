@@ -1,11 +1,11 @@
 {
-  "version": "1.0.1",
-  "build": 2,
-  "releaseDate": "2026-12-17T10:56:52Z",
-  "dmgURL": "https://raw.githubusercontent.com/olantonline/new-punto/main/releases/NewPunto-1.0.1.dmg",
-  "pkgURL": "https://raw.githubusercontent.com/olantonline/new-punto/main/releases/NewPunto-1.0.1.pkg",
-  "sha256": "7ee90976e2586bec2d973dfe2dd3ea037e82c5857cf43c184cde895412671541",
-  "pkgSHA256": "7ee90976e2586bec2d973dfe2dd3ea037e82c5857cf43c184cde895412671541",
-  "dmgSHA256": "1f87521d02715101ed1a0f66d713244f202b335709c05353afd76c29ebc772b5",
+  "version": "1.0.2",
+  "build": 3,
+  "releaseDate": "2026-12-17T11:38:46Z",
+  "dmgURL": "https://raw.githubusercontent.com/olantonline/new-punto/main/releases/NewPunto-1.0.2.dmg",
+  "pkgURL": "https://raw.githubusercontent.com/olantonline/new-punto/main/releases/NewPunto-1.0.2.pkg",
+  "sha256": "0ed13aad7a65a1c0ae6dae815094e212b9e15ba20aa4e8236e89c3bee06573bd",
+  "pkgSHA256": "0ed13aad7a65a1c0ae6dae815094e212b9e15ba20aa4e8236e89c3bee06573bd",
+  "dmgSHA256": "0e3e24bb56065ece9aace6e8e5a91913ef89b295db656a0c66d2889c71437e14",
   "notes": "Универсальная сборка (Apple Silicon + Intel), интерактивная инструкция, ИИ-ассистент с голосовым вводом, быстрое дообучение по правой кнопке мыши и еженедельная проверка обновлений."
 }
