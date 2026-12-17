@@ -1,0 +1,11 @@
+{
+  "version": "1.0.1",
+  "build": 2,
+  "releaseDate": "2026-12-17T10:56:52Z",
+  "dmgURL": "https://raw.githubusercontent.com/olantonline/new-punto/main/releases/NewPunto-1.0.1.dmg",
+  "pkgURL": "https://raw.githubusercontent.com/olantonline/new-punto/main/releases/NewPunto-1.0.1.pkg",
+  "sha256": "7ee90976e2586bec2d973dfe2dd3ea037e82c5857cf43c184cde895412671541",
+  "pkgSHA256": "7ee90976e2586bec2d973dfe2dd3ea037e82c5857cf43c184cde895412671541",
+  "dmgSHA256": "1f87521d02715101ed1a0f66d713244f202b335709c05353afd76c29ebc772b5",
+  "notes": "Универсальная сборка (Apple Silicon + Intel), интерактивная инструкция, ИИ-ассистент с голосовым вводом, быстрое дообучение по правой кнопке мыши и еженедельная проверка обновлений."
+}

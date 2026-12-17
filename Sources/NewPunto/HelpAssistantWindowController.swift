@@ -1,0 +1,585 @@
+import AppKit
+import Foundation
+import PuntoCore
+
+@MainActor
+final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate {
+    private var window: NSWindow?
+    private let settingsStore: SettingsStore
+    private let ruleStore: AdaptiveRuleStore
+    private let inputSources: InputSourceManager
+    private let eventTap: EventTapController
+    private let aiClient: AILearningClient
+    private let updateManager: AppUpdateManager
+    private let onOpenSettingsTab: (String) -> Void
+
+    private let topics = HelpKnowledgeBase.topics
+    private var selectedTopicIndex = 0
+    private var chatHistory: [ChatMessage] = []
+    private var isAskingAI = false
+
+    private let voiceController = VoiceDictationController(localeIdentifier: "ru-RU")
+    private var baseQuestionBeforeVoice = ""
+
+    // UI elements
+    private var topicsTable: NSTableView!
+    private var topicTitleLabel: NSTextField!
+    private var topicSubtitleLabel: NSTextField!
+    private var topicTextView: NSTextView!
+    private var topicScrollView: NSScrollView!
+    private var quickActionButton: NSButton!
+
+    private var aiModeLabel: NSTextField!
+    private var configureKeyButton: NSButton!
+    private var chatTextView: NSTextView!
+    private var chatScrollView: NSScrollView!
+    private var questionInput: NSTextField!
+    private var micButton: NSButton!
+    private var askButton: NSButton!
+
+    init(
+        settingsStore: SettingsStore,
+        ruleStore: AdaptiveRuleStore,
+        inputSources: InputSourceManager,
+        eventTap: EventTapController,
+        aiClient: AILearningClient,
+        updateManager: AppUpdateManager,
+        onOpenSettingsTab: @escaping (String) -> Void
+    ) {
+        self.settingsStore = settingsStore
+        self.ruleStore = ruleStore
+        self.inputSources = inputSources
+        self.eventTap = eventTap
+        self.aiClient = aiClient
+        self.updateManager = updateManager
+        self.onOpenSettingsTab = onOpenSettingsTab
+        super.init()
+
+        voiceController.onPartialText = { [weak self] spoken in
+            guard let self else { return }
+            let prefix = self.baseQuestionBeforeVoice.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.questionInput?.stringValue = prefix.isEmpty ? spoken : "\(prefix) \(spoken)"
+        }
+
+        voiceController.onStateChanged = { [weak self] listening in
+            guard let self else { return }
+            self.micButton?.title = listening ? "⏹" : "🎤"
+            self.micButton?.bezelColor = listening ? .systemRed : nil
+            self.micButton?.toolTip = listening ? "Остановить запись" : "Задать вопрос голосом"
+            self.questionInput?.placeholderString = listening
+                ? "🎙️ Говорите… затем нажмите ⏹ или Спросить"
+                : "Спросите про любую функцию…"
+        }
+
+        voiceController.onError = { [weak self] err in
+            self?.appendChat(sender: "Система", text: "⚠️ \(err)")
+        }
+    }
+
+    func show(topicId: String? = nil) {
+        if window == nil {
+            buildWindow()
+            appendInitialGreeting()
+        }
+        if let topicId, let idx = topics.firstIndex(where: { $0.id == topicId }) {
+            selectedTopicIndex = idx
+        }
+        topicsTable?.selectRowIndexes(IndexSet(integer: selectedTopicIndex), byExtendingSelection: false)
+        displaySelectedTopic()
+        refreshAIModeBanner()
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func buildWindow() {
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 990, height: 630),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.minSize = NSSize(width: 820, height: 520)
+        win.title = "NewPunto \(updateManager.localVersion) — Инструкция и ИИ-ассистент"
+        win.center()
+        win.isReleasedWhenClosed = false
+        win.delegate = self
+
+        let root = NSView()
+        root.translatesAutoresizingMaskIntoConstraints = false
+        win.contentView = root
+
+        let sidebar = buildSidebar()
+        let reader = buildTopicReader()
+        let assistant = buildAssistantPane()
+
+        let sep1 = makeVerticalSeparator()
+        let sep2 = makeVerticalSeparator()
+
+        for v in [sidebar, sep1, reader, sep2, assistant] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(v)
+        }
+
+        NSLayoutConstraint.activate([
+            sidebar.topAnchor.constraint(equalTo: root.topAnchor),
+            sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            sidebar.widthAnchor.constraint(equalToConstant: 255),
+
+            sep1.topAnchor.constraint(equalTo: root.topAnchor),
+            sep1.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            sep1.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            sep1.widthAnchor.constraint(equalToConstant: 1),
+
+            reader.topAnchor.constraint(equalTo: root.topAnchor),
+            reader.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            reader.leadingAnchor.constraint(equalTo: sep1.trailingAnchor),
+            reader.widthAnchor.constraint(greaterThanOrEqualToConstant: 340),
+
+            sep2.topAnchor.constraint(equalTo: root.topAnchor),
+            sep2.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            sep2.leadingAnchor.constraint(equalTo: reader.trailingAnchor),
+            sep2.widthAnchor.constraint(equalToConstant: 1),
+
+            assistant.topAnchor.constraint(equalTo: root.topAnchor),
+            assistant.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            assistant.leadingAnchor.constraint(equalTo: sep2.trailingAnchor),
+            assistant.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            assistant.widthAnchor.constraint(equalToConstant: 375)
+        ])
+
+        self.window = win
+    }
+
+    private func buildSidebar() -> NSView {
+        let container = NSView()
+        let header = NSTextField(labelWithString: "Разделы инструкции")
+        header.font = NSFont.boldSystemFont(ofSize: 13)
+        header.translatesAutoresizingMaskIntoConstraints = false
+
+        topicsTable = NSTableView()
+        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("topicCol"))
+        col.width = 235
+        topicsTable.addTableColumn(col)
+        topicsTable.headerView = nil
+        topicsTable.rowHeight = 36
+        topicsTable.dataSource = self
+        topicsTable.delegate = self
+
+        let scroll = NSScrollView()
+        scroll.documentView = topicsTable
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+
+        container.addSubview(header)
+        container.addSubview(scroll)
+
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: container.topAnchor, constant: 14),
+            header.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            header.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
+            scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 6),
+            scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -6),
+            scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -10)
+        ])
+        return container
+    }
+
+    private func makeResizableTextView(editable: Bool, backgroundColor: NSColor?) -> NSTextView {
+        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 330, height: 240))
+        tv.isEditable = editable
+        tv.isSelectable = true
+        tv.minSize = NSSize(width: 0, height: 0)
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.containerSize = NSSize(width: 330, height: CGFloat.greatestFiniteMagnitude)
+        tv.textContainer?.widthTracksTextView = true
+        tv.textColor = .labelColor
+        tv.textContainerInset = NSSize(width: 8, height: 8)
+        if let backgroundColor {
+            tv.drawsBackground = true
+            tv.backgroundColor = backgroundColor
+        } else {
+            tv.drawsBackground = false
+        }
+        return tv
+    }
+
+    private func buildTopicReader() -> NSView {
+        let container = NSView()
+
+        topicTitleLabel = NSTextField(labelWithString: "")
+        topicTitleLabel.font = NSFont.systemFont(ofSize: 18, weight: .bold)
+
+        topicSubtitleLabel = NSTextField(labelWithString: "")
+        topicSubtitleLabel.font = NSFont.systemFont(ofSize: 12)
+        topicSubtitleLabel.textColor = .secondaryLabelColor
+
+        topicTextView = makeResizableTextView(editable: false, backgroundColor: nil)
+        topicTextView.font = NSFont.systemFont(ofSize: 13.5)
+
+        topicScrollView = NSScrollView()
+        topicScrollView.documentView = topicTextView
+        topicScrollView.hasVerticalScroller = true
+        topicScrollView.drawsBackground = false
+        topicScrollView.borderType = .noBorder
+
+        quickActionButton = NSButton(title: "", target: self, action: #selector(triggerQuickAction))
+        quickActionButton.bezelStyle = .rounded
+
+        for v in [topicTitleLabel!, topicSubtitleLabel!, topicScrollView!, quickActionButton!] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(v)
+        }
+
+        NSLayoutConstraint.activate([
+            topicTitleLabel.topAnchor.constraint(equalTo: container.topAnchor, constant: 14),
+            topicTitleLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            topicTitleLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+
+            topicSubtitleLabel.topAnchor.constraint(equalTo: topicTitleLabel.bottomAnchor, constant: 2),
+            topicSubtitleLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            topicSubtitleLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+
+            topicScrollView.topAnchor.constraint(equalTo: topicSubtitleLabel.bottomAnchor, constant: 10),
+            topicScrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            topicScrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            topicScrollView.bottomAnchor.constraint(equalTo: quickActionButton.topAnchor, constant: -10),
+
+            quickActionButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            quickActionButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -14)
+        ])
+        return container
+    }
+
+    private func buildAssistantPane() -> NSView {
+        let container = NSView()
+
+        let titleLabel = NSTextField(labelWithString: "ИИ-ассистент NewPunto")
+        titleLabel.font = NSFont.boldSystemFont(ofSize: 14)
+
+        aiModeLabel = NSTextField(wrappingLabelWithString: "")
+        aiModeLabel.font = NSFont.systemFont(ofSize: 11.5)
+        aiModeLabel.textColor = .secondaryLabelColor
+
+        configureKeyButton = NSButton(title: "Ключ ИИ…", target: self, action: #selector(openAISettings))
+        configureKeyButton.controlSize = .small
+
+        let modeRow = NSStackView(views: [aiModeLabel, configureKeyButton])
+        modeRow.orientation = .horizontal
+        modeRow.alignment = .centerY
+        modeRow.spacing = 6
+
+        let quickPrompts: [(title: String, prompt: String)] = [
+            ("Как понять, что работает?", "Какой значок вверху экрана показывает, что система работает?"),
+            ("Куда ввести ключ DeepSeek?", "Куда ввести ключ от DeepSeek и как настроить обучение ИИ?"),
+            ("Горячие клавиши и отмена", "Какие горячие клавиши есть для ручного переключения и отмены?"),
+            ("Установка на другой Mac", "Как установить NewPunto на другой компьютер Mac?")
+        ]
+
+        let quickStack = NSStackView()
+        quickStack.orientation = .vertical
+        quickStack.alignment = .leading
+        quickStack.spacing = 4
+        for (index, item) in quickPrompts.enumerated() {
+            let btn = NSButton(title: "💬 \(item.title)", target: self, action: #selector(quickQuestionClicked(_:)))
+            btn.tag = index
+            btn.bezelStyle = .recessed
+            btn.controlSize = .small
+            btn.toolTip = item.prompt
+            quickStack.addArrangedSubview(btn)
+        }
+
+        chatTextView = makeResizableTextView(editable: false, backgroundColor: NSColor.textBackgroundColor)
+        chatTextView.font = NSFont.systemFont(ofSize: 12.5)
+
+        chatScrollView = NSScrollView()
+        chatScrollView.documentView = chatTextView
+        chatScrollView.hasVerticalScroller = true
+        chatScrollView.borderType = .bezelBorder
+
+        questionInput = NSTextField()
+        questionInput.placeholderString = "Спросите про любую функцию…"
+        questionInput.target = self
+        questionInput.action = #selector(sendQuestion)
+
+        micButton = NSButton(title: "🎤", target: self, action: #selector(toggleVoice))
+        micButton.bezelStyle = .rounded
+        micButton.toolTip = "Задать вопрос голосом"
+
+        askButton = NSButton(title: "Спросить", target: self, action: #selector(sendQuestion))
+        askButton.keyEquivalent = "\r"
+
+        let inputRow = NSStackView(views: [questionInput, micButton, askButton])
+        inputRow.orientation = .horizontal
+        inputRow.spacing = 6
+
+        for v in [titleLabel, modeRow, quickStack, chatScrollView!, inputRow] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(v)
+        }
+
+        NSLayoutConstraint.activate([
+            titleLabel.topAnchor.constraint(equalTo: container.topAnchor, constant: 14),
+            titleLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            titleLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+
+            modeRow.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
+            modeRow.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            modeRow.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+
+            quickStack.topAnchor.constraint(equalTo: modeRow.bottomAnchor, constant: 8),
+            quickStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            quickStack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+
+            chatScrollView.topAnchor.constraint(equalTo: quickStack.bottomAnchor, constant: 8),
+            chatScrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            chatScrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            chatScrollView.bottomAnchor.constraint(equalTo: inputRow.topAnchor, constant: -8),
+
+            inputRow.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            inputRow.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            inputRow.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -12),
+            micButton.widthAnchor.constraint(equalToConstant: 38)
+        ])
+
+        return container
+    }
+
+    private func makeVerticalSeparator() -> NSBox {
+        let box = NSBox()
+        box.boxType = .separator
+        return box
+    }
+
+    private func displaySelectedTopic() {
+        guard selectedTopicIndex >= 0 && selectedTopicIndex < topics.count else { return }
+        let topic = topics[selectedTopicIndex]
+        topicTitleLabel.stringValue = topic.title
+        topicSubtitleLabel.stringValue = topic.subtitle
+
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 13.5),
+            .foregroundColor: NSColor.labelColor
+        ]
+        topicTextView.textStorage?.setAttributedString(NSAttributedString(string: topic.body, attributes: attrs))
+        topicTextView.scrollToBeginningOfDocument(nil)
+
+        if let actionTitle = topic.quickActionTitle, topic.quickActionId != nil {
+            quickActionButton.title = actionTitle
+            quickActionButton.isHidden = false
+        } else {
+            quickActionButton.isHidden = true
+        }
+    }
+
+    private func refreshAIModeBanner() {
+        let cfg = settingsStore.current.aiConfig
+        let apiKey = KeychainHelper.loadAPIKey(account: cfg.provider.rawValue) ?? ""
+        let ready = cfg.isEnabled && (!cfg.provider.requiresAPIKey || !apiKey.isEmpty)
+
+        if ready {
+            aiModeLabel.stringValue = "🟢 ИИ подключён: \(cfg.provider.displayTitle) (\(cfg.modelName))"
+        } else if !apiKey.isEmpty {
+            aiModeLabel.stringValue = "🟡 Ключ сохранён, но ИИ выкл. (включите во вкладке ИИ)"
+        } else {
+            aiModeLabel.stringValue = "🟡 Встроенный помощник (введите ключ DeepSeek для ИИ)"
+        }
+    }
+
+    private func runtimeSummary() -> String {
+        let s = settingsStore.current
+        let snap = ruleStore.snapshot
+        let trusted = AccessibilityHelper.isTrusted(prompt: false) && eventTap.isRunning
+        let layout = inputSources.currentLayoutDisplayName()
+        return """
+        • \(updateManager.versionSummaryText)
+        • Универсальный доступ: \(trusted ? "разрешён (работает)" : "НЕ выдан (ожидает включения)")
+        • Автопереключение: \(s.isAutoSwitchEnabled ? "включено" : "на паузе")
+        • Текущая раскладка: \(layout)
+        • Горячая клавиша: \(s.manualHotkeyPreset.displayTitle)
+        • Двойной Shift: \(s.doubleShiftConvertEnabled ? "включён" : "выключен")
+        • Переключение в середине слова: \(s.midWordSwitchEnabled ? "включено" : "выключено")
+        • Исключений слов: \(s.userExceptions.count), исключённых приложений: \(s.excludedBundleIds.count)
+        • Выученных правил: \(snap.forceSwitchRules.count), событий в журнале: \(snap.journal.count)
+        • Провайдер ИИ: \(s.aiConfig.provider.displayTitle) (\(s.aiConfig.modelName)), статус: \(s.aiConfig.isEnabled ? "вкл." : "выкл.")
+        """
+    }
+
+    private func appendInitialGreeting() {
+        appendChat(
+            sender: "Ассистент",
+            text: "Здравствуйте! Я подскажу по любой настройке NewPunto — от значков в панели и горячих клавиш до подключения ключа DeepSeek и установки на другой Mac. Нажмите на любой быстрый вопрос выше, напишите свой вопрос или нажмите 🎤, чтобы спросить голосом."
+        )
+    }
+
+    private func appendChat(sender: String, text: String) {
+        guard let storage = chatTextView.textStorage else { return }
+        if storage.length > 0 {
+            storage.append(NSAttributedString(string: "\n\n"))
+        }
+        let senderColor: NSColor = (sender == "Вы") ? .systemBlue : (sender == "Система" ? .systemOrange : .systemGreen)
+        let senderAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.boldSystemFont(ofSize: 12.5),
+            .foregroundColor: senderColor
+        ]
+        let bodyAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 12.5),
+            .foregroundColor: NSColor.labelColor
+        ]
+        storage.append(NSAttributedString(string: "\(sender):\n", attributes: senderAttrs))
+        storage.append(NSAttributedString(string: text, attributes: bodyAttrs))
+        chatTextView.scrollToEndOfDocument(nil)
+    }
+
+    @objc private func toggleVoice() {
+        if !voiceController.isListening {
+            baseQuestionBeforeVoice = questionInput.stringValue
+        }
+        voiceController.toggle()
+    }
+
+    @objc private func quickQuestionClicked(_ sender: NSButton) {
+        let prompt = sender.toolTip ?? sender.title
+        submitQuestion(prompt)
+    }
+
+    @objc private func sendQuestion() {
+        if voiceController.isListening {
+            voiceController.stop()
+        }
+        let text = questionInput.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        questionInput.stringValue = ""
+        baseQuestionBeforeVoice = ""
+        submitQuestion(text)
+    }
+
+    private func submitQuestion(_ text: String) {
+        guard !isAskingAI else { return }
+        appendChat(sender: "Вы", text: text)
+        chatHistory.append(ChatMessage(role: "user", content: text))
+
+        let cfg = settingsStore.current.aiConfig
+        let apiKey = KeychainHelper.loadAPIKey(account: cfg.provider.rawValue)
+        let hasKey = !(apiKey?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        let summary = runtimeSummary()
+
+        if cfg.isEnabled && (!cfg.provider.requiresAPIKey || hasKey) {
+            isAskingAI = true
+            askButton.isEnabled = false
+            askButton.title = "…"
+            let historySnapshot = chatHistory
+            let systemPrompt = HelpKnowledgeBase.buildAssistantSystemPrompt(runtimeSummary: summary)
+
+            Task {
+                do {
+                    let reply = try await aiClient.askHelpAssistant(
+                        messages: historySnapshot,
+                        systemPrompt: systemPrompt,
+                        config: cfg,
+                        apiKey: apiKey
+                    )
+                    let cleaned = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+                    self.chatHistory.append(ChatMessage(role: "assistant", content: cleaned))
+                    self.appendChat(sender: "Ассистент (\(cfg.provider.displayTitle))", text: cleaned)
+                } catch {
+                    let fallback = HelpKnowledgeBase.answerLocally(question: text, runtimeSummary: summary)
+                    self.chatHistory.append(ChatMessage(role: "assistant", content: fallback))
+                    self.appendChat(
+                        sender: "Ассистент (офлайн)",
+                        text: "⚠️ Не удалось обратиться к \(cfg.provider.displayTitle): \(error.localizedDescription)\n\n\(fallback)"
+                    )
+                }
+                self.isAskingAI = false
+                self.askButton.isEnabled = true
+                self.askButton.title = "Спросить"
+                self.refreshAIModeBanner()
+            }
+        } else {
+            let reply = HelpKnowledgeBase.answerLocally(question: text, runtimeSummary: summary)
+            chatHistory.append(ChatMessage(role: "assistant", content: reply))
+            appendChat(sender: "Ассистент", text: reply)
+        }
+    }
+
+    @objc private func triggerQuickAction() {
+        guard selectedTopicIndex >= 0 && selectedTopicIndex < topics.count else { return }
+        guard let actionId = topics[selectedTopicIndex].quickActionId else { return }
+        switch actionId {
+        case "open_accessibility":
+            _ = AccessibilityHelper.isTrusted(prompt: true)
+            AccessibilityHelper.openAccessibilitySettings()
+        case "open_general":
+            onOpenSettingsTab("general")
+        case "open_apps":
+            onOpenSettingsTab("apps")
+        case "open_ai":
+            onOpenSettingsTab("ai")
+        case "open_updates":
+            onOpenSettingsTab("updates")
+        default:
+            break
+        }
+    }
+
+    @objc private func openAISettings() {
+        onOpenSettingsTab("ai")
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        voiceController.stop()
+    }
+
+    // MARK: - NSTableViewDataSource & Delegate
+
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        topics.count
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let topic = topics[row]
+        let cellId = NSUserInterfaceItemIdentifier("TopicCell")
+        let cell = (tableView.makeView(withIdentifier: cellId, owner: nil) as? NSTableCellView) ?? {
+            let v = NSTableCellView()
+            v.identifier = cellId
+            let imgView = NSImageView()
+            imgView.translatesAutoresizingMaskIntoConstraints = false
+            let tf = NSTextField(labelWithString: "")
+            tf.translatesAutoresizingMaskIntoConstraints = false
+            tf.lineBreakMode = .byTruncatingTail
+            v.addSubview(imgView)
+            v.addSubview(tf)
+            v.imageView = imgView
+            v.textField = tf
+            NSLayoutConstraint.activate([
+                imgView.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 6),
+                imgView.centerYAnchor.constraint(equalTo: v.centerYAnchor),
+                imgView.widthAnchor.constraint(equalToConstant: 18),
+                imgView.heightAnchor.constraint(equalToConstant: 18),
+                tf.leadingAnchor.constraint(equalTo: imgView.trailingAnchor, constant: 8),
+                tf.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -6),
+                tf.centerYAnchor.constraint(equalTo: v.centerYAnchor)
+            ])
+            return v
+        }()
+
+        cell.textField?.stringValue = topic.title
+        if let sym = NSImage(systemSymbolName: topic.symbolName, accessibilityDescription: topic.title) {
+            sym.isTemplate = true
+            cell.imageView?.image = sym
+        }
+        return cell
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        let row = topicsTable.selectedRow
+        guard row >= 0 && row < topics.count else { return }
+        selectedTopicIndex = row
+        displaySelectedTopic()
+    }
+}
