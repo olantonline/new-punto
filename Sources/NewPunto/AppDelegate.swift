@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsStore: SettingsStore!
     private var updateManager: AppUpdateManager!
     private var eventTap: EventTapController!
+    private var translationHotkeys: TranslationHotkeysController!
+    private var translatorPopup: TranslatorPopupController!
     private var settingsWindow: SettingsWindowController!
     private var helpWindow: HelpAssistantWindowController!
     private var feedbackWindow: QuickFeedbackWindowController!
@@ -53,14 +55,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             aiClient: aiClient
         )
 
+        translationHotkeys = TranslationHotkeysController()
+        translatorPopup = TranslatorPopupController(
+            settingsStore: settingsStore,
+            onOpenSettingsTab: { [weak self] tabId in
+                self?.settingsWindow.show(tabIdentifier: tabId)
+            },
+            onOpenHelp: { [weak self] in
+                self?.helpWindow.show(topicId: "translator")
+            }
+        )
+
+        translationHotkeys.onPress = { [weak self] cmd in
+            self?.translatorPopup.invoke(command: cmd)
+        }
+        translationHotkeys.registerAll(from: settingsStore.current.translationConfig)
+
         settingsWindow = SettingsWindowController(
             settingsStore: settingsStore,
             detector: detector,
             ruleStore: ruleStore,
             aiClient: aiClient,
             updateManager: updateManager,
+            translationHotkeys: translationHotkeys,
             onOpenHelp: { [weak self] in
                 self?.helpWindow.show()
+            },
+            onShowTranslationExample: { [weak self] in
+                self?.translatorPopup.showExample()
             },
             onChanged: { [weak self] in
                 self?.statusBar.updateBadge()
@@ -96,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsWindow: settingsWindow,
             helpWindow: helpWindow,
             feedbackWindow: feedbackWindow,
+            translatorPopup: translatorPopup,
             updateManager: updateManager
         )
 
@@ -131,6 +154,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        translationHotkeys.clear()
+    }
+
     /// Invoked from macOS Right-Click → Services («Службы» → «Дообучить NewPunto»).
     @objc func teachNewPuntoFromService(
         _ pboard: NSPasteboard,
@@ -140,6 +167,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let selected = pboard.string(forType: .string)
         let ctx = eventTap.captureFeedbackContext(selectedOverride: selected)
         feedbackWindow.show(context: ctx, near: NSEvent.mouseLocation)
+    }
+
+    /// Invoked from macOS Right-Click → Services («Службы» → «Перевести в NewPunto»).
+    @objc func translateNewPuntoFromService(
+        _ pboard: NSPasteboard,
+        userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        guard let selected = pboard.string(forType: .string),
+              !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        translatorPopup.translateDirectText(selected, near: NSEvent.mouseLocation)
     }
 
     private func startEventTapOrWaitForPermission() {

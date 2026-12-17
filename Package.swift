@@ -14,7 +14,13 @@ let package = Package(
     targets: [
         .target(
             name: "PuntoCore",
-            path: "Sources/PuntoCore"
+            path: "Sources/PuntoCore",
+            linkerSettings: [
+                .linkedFramework("NaturalLanguage"),
+                .linkedFramework("Vision"),
+                .linkedFramework("CoreGraphics"),
+                .linkedFramework("ImageIO")
+            ]
         ),
         .executableTarget(
             name: "NewPunto",
@@ -25,7 +31,10 @@ let package = Package(
                 .linkedFramework("Carbon"),
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("Speech"),
-                .linkedFramework("AVFoundation")
+                .linkedFramework("AVFoundation"),
+                .linkedFramework("ScreenCaptureKit"),
+                .linkedFramework("Vision"),
+                .linkedFramework("NaturalLanguage")
             ]
         ),
         .executableTarget(

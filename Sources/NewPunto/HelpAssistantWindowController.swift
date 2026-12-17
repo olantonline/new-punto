@@ -550,6 +550,8 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
             onOpenSettingsTab("apps")
         case "open_ai":
             onOpenSettingsTab("ai")
+        case "open_translator":
+            onOpenSettingsTab("translator")
         case "open_updates":
             onOpenSettingsTab("updates")
         default:

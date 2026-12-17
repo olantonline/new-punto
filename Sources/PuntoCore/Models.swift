@@ -388,6 +388,7 @@ public struct PuntoSettings: Codable, Equatable, Sendable {
     public var userExceptions: [String]
     public var aiConfig: AIConfig
     public var updateConfig: UpdateConfig
+    public var translationConfig: TranslationConfig
 
     public static let defaultExcludedBundleIds: [String] = [
         "com.apple.Terminal",
@@ -415,7 +416,8 @@ public struct PuntoSettings: Codable, Equatable, Sendable {
         excludedBundleIds: [String] = PuntoSettings.defaultExcludedBundleIds,
         userExceptions: [String] = [],
         aiConfig: AIConfig = AIConfig(),
-        updateConfig: UpdateConfig = UpdateConfig()
+        updateConfig: UpdateConfig = UpdateConfig(),
+        translationConfig: TranslationConfig = TranslationConfig()
     ) {
         self.isAutoSwitchEnabled = isAutoSwitchEnabled
         self.midWordSwitchEnabled = midWordSwitchEnabled
@@ -431,6 +433,7 @@ public struct PuntoSettings: Codable, Equatable, Sendable {
         self.userExceptions = userExceptions
         self.aiConfig = aiConfig
         self.updateConfig = updateConfig
+        self.translationConfig = translationConfig
     }
 
     public init(from decoder: Decoder) throws {
@@ -449,5 +452,6 @@ public struct PuntoSettings: Codable, Equatable, Sendable {
         self.userExceptions = try c.decodeIfPresent([String].self, forKey: .userExceptions) ?? []
         self.aiConfig = try c.decodeIfPresent(AIConfig.self, forKey: .aiConfig) ?? AIConfig()
         self.updateConfig = try c.decodeIfPresent(UpdateConfig.self, forKey: .updateConfig) ?? UpdateConfig()
+        self.translationConfig = try c.decodeIfPresent(TranslationConfig.self, forKey: .translationConfig) ?? TranslationConfig()
     }
 }

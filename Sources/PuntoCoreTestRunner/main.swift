@@ -301,6 +301,33 @@ runner.expectEqual(UpdateChecker.shouldRunWeeklyCheck(lastCheckedAt: Date().addi
 let formattedDate = UpdateChecker.formatReleaseDate("2026-12-17T10:58:00Z")
 runner.expect(formattedDate.contains("17.12.2026"), "formatReleaseDate formats Russian date")
 
+// 13. Translation models, stream decoder, and security checks
+runner.expectEqual(TranslationDestination.auto.resolved(for: "en", fromRussian: .de), .ru, "auto resolves en->ru")
+runner.expectEqual(TranslationDestination.auto.resolved(for: "ru", fromRussian: .de), .de, "auto resolves ru->de")
+let parsedTr = try? TranslationOutput.parse("[[en>ru]]\nПривет, мир!", fallback: nil, requested: .auto, fromRussian: .en, final: true)
+runner.expectEqual(parsedTr?.source, "en", "parsed translation source")
+runner.expectEqual(parsedTr?.target, .ru, "parsed translation target")
+runner.expectEqual(parsedTr?.text, "Привет, мир!", "parsed translation text")
+
+var stream = TranslationStreamDecoder()
+let c1 = try? stream.accept(#"data: {"choices":[{"delta":{"content":"[[en>ru]]\nПри"}}]}"#)
+let c2 = try? stream.accept(#"data: {"choices":[{"delta":{"content":"вет"},"finish_reason":"stop"}]}"#)
+let _ = try? stream.accept("data: [DONE]")
+runner.expectEqual(c1, true, "stream delta 1")
+runner.expectEqual(c2, true, "stream delta 2")
+runner.expectEqual(try? stream.finish(), "[[en>ru]]\nПривет", "stream finish output")
+
+var blockedKey = false
+do {
+    try TranslationClient.validateOutgoingText("my key sk-1234567890abcdef", apiKey: nil)
+} catch let err as TranslationError {
+    blockedKey = (err == .confidential)
+} catch {}
+runner.expect(blockedKey, "blocks sk- secret leakage")
+
+let trHelp = HelpKnowledgeBase.answerLocally(question: "Как перевести область экрана скриншотом?", runtimeSummary: "OK")
+runner.expect(trHelp.contains("⌃⌥S"), "Help matches translator screenshot topic")
+
 print("PuntoCoreTestRunner: \(runner.passed) passed, \(runner.failed) failed")
 if runner.failed > 0 {
     exit(1)

@@ -14,6 +14,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let settingsWindow: SettingsWindowController
     private let helpWindow: HelpAssistantWindowController
     private let feedbackWindow: QuickFeedbackWindowController
+    private let translatorPopup: TranslatorPopupController
     private let updateManager: AppUpdateManager
     private var lastActiveAppBundleId: String?
     private var lastActiveAppName: String?
@@ -26,6 +27,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         settingsWindow: SettingsWindowController,
         helpWindow: HelpAssistantWindowController,
         feedbackWindow: QuickFeedbackWindowController,
+        translatorPopup: TranslatorPopupController,
         updateManager: AppUpdateManager
     ) {
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -36,6 +38,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         self.settingsWindow = settingsWindow
         self.helpWindow = helpWindow
         self.feedbackWindow = feedbackWindow
+        self.translatorPopup = translatorPopup
         self.updateManager = updateManager
         super.init()
 
@@ -180,6 +183,25 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         feedbackItem.target = self
         menu.addItem(feedbackItem)
 
+        if settings.translationConfig.isEnabled {
+            menu.addItem(.separator())
+            let translatorHeader = NSMenuItem(title: "Переводчик (DeepSeek / ИИ):", action: nil, keyEquivalent: "")
+            translatorHeader.isEnabled = false
+            menu.addItem(translatorHeader)
+
+            for cmd in TranslationCommand.allCases {
+                let comboTitle = settings.translationConfig.combo(for: cmd).title
+                let tItem = NSMenuItem(
+                    title: "\(cmd.title) (\(comboTitle))",
+                    action: #selector(runTranslationCommand(_:)),
+                    keyEquivalent: ""
+                )
+                tItem.tag = cmd.rawValue
+                tItem.target = self
+                menu.addItem(tItem)
+            }
+        }
+
         if let appName = lastActiveAppName, let bundleId = lastActiveAppBundleId {
             menu.addItem(.separator())
             let isExcluded = settings.excludedBundleIds.contains(bundleId)
@@ -258,6 +280,13 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     @objc private func openQuickFeedback() {
         let ctx = eventTap.captureFeedbackContext(selectedOverride: nil)
         feedbackWindow.show(context: ctx, near: nil)
+    }
+
+    @objc private func runTranslationCommand(_ sender: NSMenuItem) {
+        guard let cmd = TranslationCommand(rawValue: sender.tag) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.translatorPopup.invoke(command: cmd)
+        }
     }
 
     @objc private func toggleAutoSwitch() {

@@ -13,7 +13,9 @@ final class SettingsWindowController: NSObject, NSTableViewDataSource, NSTableVi
     private let ruleStore: AdaptiveRuleStore
     private let aiClient: AILearningClient
     private let updateManager: AppUpdateManager
+    private let translationHotkeys: TranslationHotkeysController
     private let onOpenHelp: () -> Void
+    private let onShowTranslationExample: () -> Void
     private let onChanged: () -> Void
 
     // General tab controls
@@ -66,13 +68,24 @@ final class SettingsWindowController: NSObject, NSTableViewDataSource, NSTableVi
     private var installDownloadedButton: NSButton!
     private var updateStatusLabel: NSTextField!
 
+    // Translator tab controls
+    private var translatorEnabledCheckbox: NSButton!
+    private var translatorTargetPopup: NSPopUpButton!
+    private var translatorFromRuPopup: NSPopUpButton!
+    private var translatorStylePopup: NSPopUpButton!
+    private var translatorFontSizePopup: NSPopUpButton!
+    private var translatorCloseOnCopyCheckbox: NSButton!
+    private var translatorHotkeysStatusLabel: NSTextField!
+
     init(
         settingsStore: SettingsStore,
         detector: LanguageDetector,
         ruleStore: AdaptiveRuleStore,
         aiClient: AILearningClient,
         updateManager: AppUpdateManager,
+        translationHotkeys: TranslationHotkeysController,
         onOpenHelp: @escaping () -> Void,
+        onShowTranslationExample: @escaping () -> Void,
         onChanged: @escaping () -> Void
     ) {
         self.settingsStore = settingsStore
@@ -80,7 +93,9 @@ final class SettingsWindowController: NSObject, NSTableViewDataSource, NSTableVi
         self.ruleStore = ruleStore
         self.aiClient = aiClient
         self.updateManager = updateManager
+        self.translationHotkeys = translationHotkeys
         self.onOpenHelp = onOpenHelp
+        self.onShowTranslationExample = onShowTranslationExample
         self.onChanged = onChanged
         super.init()
     }
@@ -99,16 +114,16 @@ final class SettingsWindowController: NSObject, NSTableViewDataSource, NSTableVi
 
     private func buildWindow() {
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 580, height: 530),
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 540),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
-        win.title = "NewPunto — Настройки и обучение ИИ"
+        win.title = "NewPunto — Настройки, Переводчик и ИИ"
         win.center()
         win.isReleasedWhenClosed = false
 
-        let tv = NSTabView(frame: NSRect(x: 16, y: 16, width: 548, height: 498))
+        let tv = NSTabView(frame: NSRect(x: 16, y: 16, width: 608, height: 508))
         tv.autoresizingMask = [.width, .height]
         self.tabView = tv
 
@@ -116,6 +131,11 @@ final class SettingsWindowController: NSObject, NSTableViewDataSource, NSTableVi
         generalItem.label = "Основные"
         generalItem.view = buildGeneralTab()
         tv.addTabViewItem(generalItem)
+
+        let translatorItem = NSTabViewItem(identifier: "translator")
+        translatorItem.label = "Переводчик"
+        translatorItem.view = buildTranslatorTab()
+        tv.addTabViewItem(translatorItem)
 
         let exceptionsItem = NSTabViewItem(identifier: "exceptions")
         exceptionsItem.label = "Исключения и база"
@@ -493,6 +513,102 @@ final class SettingsWindowController: NSObject, NSTableViewDataSource, NSTableVi
         return container
     }
 
+    private func buildTranslatorTab() -> NSView {
+        let container = NSView()
+
+        translatorEnabledCheckbox = NSButton(
+            checkboxWithTitle: "Включить быстрый переводчик текста и скриншотов (⌃⌥T, ⌃⌥R, ⌃⌥E, ⌃⌥S)",
+            target: self,
+            action: #selector(translatorConfigChanged)
+        )
+
+        translatorTargetPopup = NSPopUpButton()
+        translatorTargetPopup.addItem(withTitle: TranslationDestination.auto.title)
+        for lang in TranslationDestination.languages {
+            translatorTargetPopup.addItem(withTitle: lang.title)
+        }
+        translatorTargetPopup.target = self
+        translatorTargetPopup.action = #selector(translatorConfigChanged)
+
+        translatorFromRuPopup = NSPopUpButton()
+        for lang in TranslationDestination.fromRussianOptions {
+            translatorFromRuPopup.addItem(withTitle: lang.title)
+        }
+        translatorFromRuPopup.target = self
+        translatorFromRuPopup.action = #selector(translatorConfigChanged)
+
+        translatorStylePopup = NSPopUpButton()
+        for st in TranslationStyle.allCases {
+            translatorStylePopup.addItem(withTitle: st.title)
+        }
+        translatorStylePopup.target = self
+        translatorStylePopup.action = #selector(translatorConfigChanged)
+
+        translatorFontSizePopup = NSPopUpButton()
+        for sz in ["14", "15", "16", "18", "20", "22"] {
+            translatorFontSizePopup.addItem(withTitle: "\(sz) pt")
+        }
+        translatorFontSizePopup.target = self
+        translatorFontSizePopup.action = #selector(translatorConfigChanged)
+
+        translatorCloseOnCopyCheckbox = NSButton(
+            checkboxWithTitle: "Автоматически закрывать окно перевода после копирования",
+            target: self,
+            action: #selector(translatorConfigChanged)
+        )
+
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "Язык перевода:"), translatorTargetPopup],
+            [NSTextField(labelWithString: "С русского на:"), translatorFromRuPopup],
+            [NSTextField(labelWithString: "Стиль перевода:"), translatorStylePopup],
+            [NSTextField(labelWithString: "Размер шрифта:"), translatorFontSizePopup]
+        ])
+        grid.rowSpacing = 8
+        grid.columnSpacing = 12
+        grid.column(at: 0).xPlacement = .trailing
+
+        let hkTitle = NSTextField(labelWithString: "Горячие клавиши переводчика:")
+        hkTitle.font = NSFont.boldSystemFont(ofSize: 13)
+
+        let hkList = NSTextField(wrappingLabelWithString: """
+        • ⌃⌥T — Перевести выделенный текст (или из буфера обмена)
+        • ⌃⌥R — Перевести на русский
+        • ⌃⌥E — Перевести на английский
+        • ⌃⌥S — Выделить область экрана для OCR (Apple Vision) и перевода
+        """)
+        hkList.textColor = .secondaryLabelColor
+
+        translatorHotkeysStatusLabel = NSTextField(wrappingLabelWithString: "")
+        translatorHotkeysStatusLabel.textColor = .secondaryLabelColor
+
+        let exampleBtn = NSButton(title: "Показать пример перевода", target: self, action: #selector(showTranslatorExamplePressed))
+
+        let stack = NSStackView(views: [
+            translatorEnabledCheckbox,
+            grid,
+            translatorCloseOnCopyCheckbox,
+            makeSeparator(),
+            hkTitle,
+            hkList,
+            translatorHotkeysStatusLabel,
+            exampleBtn
+        ])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 16),
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            hkList.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            translatorHotkeysStatusLabel.widthAnchor.constraint(equalTo: stack.widthAnchor)
+        ])
+        return container
+    }
+
     private func makeSingleColumnTable(identifier: String, title: String) -> NSTableView {
         let table = NSTableView()
         let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(identifier))
@@ -555,6 +671,24 @@ final class SettingsWindowController: NSObject, NSTableViewDataSource, NSTableVi
         autoDownloadUpdateCheckbox?.state = s.updateConfig.autoDownloadUpdate ? .on : .off
         manifestURLField?.stringValue = s.updateConfig.manifestURL
         refreshUpdateStatusUI()
+
+        // Translator controls
+        translatorEnabledCheckbox?.state = s.translationConfig.isEnabled ? .on : .off
+        if let tIdx = ([TranslationDestination.auto] + TranslationDestination.languages).firstIndex(of: s.translationConfig.target) {
+            translatorTargetPopup?.selectItem(at: tIdx)
+        }
+        if let fIdx = TranslationDestination.fromRussianOptions.firstIndex(of: s.translationConfig.fromRussian) {
+            translatorFromRuPopup?.selectItem(at: fIdx)
+        }
+        if let stIdx = TranslationStyle.allCases.firstIndex(of: s.translationConfig.style) {
+            translatorStylePopup?.selectItem(at: stIdx)
+        }
+        let sizes = [14.0, 15.0, 16.0, 18.0, 20.0, 22.0]
+        if let szIdx = sizes.firstIndex(where: { abs($0 - s.translationConfig.fontSize) < 0.5 }) {
+            translatorFontSizePopup?.selectItem(at: szIdx)
+        }
+        translatorCloseOnCopyCheckbox?.state = s.translationConfig.closeOnCopy ? .on : .off
+        refreshTranslatorHotkeyStatus()
     }
 
     private func refreshRunningAppsMenu() {
@@ -916,6 +1050,43 @@ final class SettingsWindowController: NSObject, NSTableViewDataSource, NSTableVi
             updateStatusLabel.stringValue = "⚠️ Скачанный файл обновления не найден. Нажмите «Проверить обновления сейчас»."
             refreshUpdateStatusUI()
         }
+    }
+
+    private func refreshTranslatorHotkeyStatus() {
+        let conflicts = translationHotkeys.conflicts
+        if !settingsStore.current.translationConfig.isEnabled {
+            translatorHotkeysStatusLabel?.stringValue = "Переводчик отключён."
+        } else if conflicts.isEmpty {
+            translatorHotkeysStatusLabel?.stringValue = "✅ Все 4 глобальные клавиши переводчика активны. Используется ключ ИИ из вкладки «ИИ (DeepSeek / LLM)»."
+        } else {
+            let names = conflicts.map { $0.title }.joined(separator: ", ")
+            translatorHotkeysStatusLabel?.stringValue = "⚠️ Заняты системой/другой программой: \(names). Команды всегда доступны через верхнее меню."
+        }
+    }
+
+    @objc private func translatorConfigChanged() {
+        let allTargets = [TranslationDestination.auto] + TranslationDestination.languages
+        let targetIdx = max(0, translatorTargetPopup.indexOfSelectedItem)
+        let fromRuIdx = max(0, translatorFromRuPopup.indexOfSelectedItem)
+        let styleIdx = max(0, translatorStylePopup.indexOfSelectedItem)
+        let sizes = [14.0, 15.0, 16.0, 18.0, 20.0, 22.0]
+        let sizeIdx = max(0, translatorFontSizePopup.indexOfSelectedItem)
+
+        settingsStore.update { s in
+            s.translationConfig.isEnabled = translatorEnabledCheckbox.state == .on
+            s.translationConfig.target = allTargets[min(targetIdx, allTargets.count - 1)]
+            s.translationConfig.fromRussian = TranslationDestination.fromRussianOptions[min(fromRuIdx, TranslationDestination.fromRussianOptions.count - 1)]
+            s.translationConfig.style = TranslationStyle.allCases[min(styleIdx, TranslationStyle.allCases.count - 1)]
+            s.translationConfig.fontSize = sizes[min(sizeIdx, sizes.count - 1)]
+            s.translationConfig.closeOnCopy = translatorCloseOnCopyCheckbox.state == .on
+        }
+        translationHotkeys.registerAll(from: settingsStore.current.translationConfig)
+        refreshTranslatorHotkeyStatus()
+        onChanged()
+    }
+
+    @objc private func showTranslatorExamplePressed() {
+        onShowTranslationExample()
     }
 
     // MARK: - NSTableViewDataSource & Delegate
