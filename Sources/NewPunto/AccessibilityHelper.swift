@@ -57,7 +57,7 @@ public enum AccessibilityHelper {
         postShortcut(keyCode: CGKeyCode(kVK_ANSI_C), flags: .maskCommand)
 
         // Wait briefly for the target app to populate the pasteboard
-        let deadline = Date().addingTimeInterval(0.18)
+        let deadline = Date().addingTimeInterval(0.22)
         while pasteboard.changeCount == changeCountBefore && Date() < deadline {
             usleep(10_000)
         }
@@ -141,6 +141,17 @@ public enum AccessibilityHelper {
     }
 
     public static func postShortcut(keyCode: CGKeyCode, flags: CGEventFlags) {
-        postKey(keyCode: keyCode, flags: flags)
+        // Use .privateState so physically held modifiers (e.g. Control+Option from ⌃⌥T)
+        // do not bleed into synthetic Command+C.
+        let source = CGEventSource(stateID: .privateState)
+        if let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+           let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) {
+            down.flags = flags
+            up.flags = flags
+            down.setIntegerValueField(.eventSourceUserData, value: syntheticEventTag)
+            up.setIntegerValueField(.eventSourceUserData, value: syntheticEventTag)
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+        }
     }
 }

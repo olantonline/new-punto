@@ -226,7 +226,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(helpItem)
 
         let videoItem = NSMenuItem(
-            title: "🎬 Видеоинструкция (1:43)…",
+            title: "🎬 Видеоинструкция (1:38)…",
             action: #selector(openVideoGuide),
             keyEquivalent: ""
         )

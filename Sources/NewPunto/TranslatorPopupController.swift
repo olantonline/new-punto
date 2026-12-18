@@ -83,29 +83,49 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         let mousePoint = NSEvent.mouseLocation
 
         if command == .capture {
-            if !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
-                prepareAndShowError(.permission, near: mousePoint)
-                return
-            }
             hidePanel()
-            regionSelector.choose { [weak self] rect in
-                guard let self, let rect else { return }
-                let cursor = NSEvent.mouseLocation
-                self.activeTask?.cancel()
-                self.activeTask = Task { @MainActor [weak self] in
+            if CGPreflightScreenCaptureAccess() {
+                regionSelector.choose { [weak self] rect in
+                    guard let self, let rect else { return }
+                    let cursor = NSEvent.mouseLocation
+                    self.activeTask?.cancel()
+                    self.activeTask = Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        do {
+                            let png = try await RegionCaptureSelector.capture(rect)
+                            try Task.checkCancellation()
+                            self.present(
+                                material: .picture(png),
+                                destination: tConfig.target,
+                                cameFromSelection: false,
+                                near: cursor
+                            )
+                        } catch {
+                            if Task.isCancelled { return }
+                            self.prepareAndShowError(.cannotCapture, near: cursor)
+                        }
+                    }
+                }
+            } else {
+                // Seamless fallback to macOS native `/usr/sbin/screencapture -i -x`
+                // so area capture works immediately even without Screen Recording TCC grant.
+                activeTask?.cancel()
+                activeTask = Task { @MainActor [weak self] in
                     guard let self else { return }
                     do {
-                        let png = try await RegionCaptureSelector.capture(rect)
+                        guard let png = try await ClipboardMaterialReader.captureInteractiveWithSystemTool() else {
+                            return // User cancelled with Esc
+                        }
                         try Task.checkCancellation()
                         self.present(
                             material: .picture(png),
                             destination: tConfig.target,
                             cameFromSelection: false,
-                            near: cursor
+                            near: NSEvent.mouseLocation
                         )
                     } catch {
                         if Task.isCancelled { return }
-                        self.prepareAndShowError(.cannotCapture, near: cursor)
+                        self.prepareAndShowError(.cannotCapture, near: NSEvent.mouseLocation)
                     }
                 }
             }
@@ -590,7 +610,21 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         let textToInsert = latestOutput
         hidePanel()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            AccessibilityHelper.postUnicodeText(textToInsert)
+            if textToInsert.count <= 40 {
+                AccessibilityHelper.postUnicodeText(textToInsert)
+            } else {
+                let board = NSPasteboard.general
+                let saved = board.string(forType: .string)
+                board.clearContents()
+                board.setString(textToInsert, forType: .string)
+                AccessibilityHelper.postShortcut(keyCode: CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    if let saved {
+                        board.clearContents()
+                        board.setString(saved, forType: .string)
+                    }
+                }
+            }
         }
     }
 

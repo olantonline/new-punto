@@ -301,12 +301,12 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
 
         let chapters: [(title: String, seconds: Double)] = [
             ("1. Панель", 0.0),
-            ("2. Доступ", 18.9),
-            ("3. Авто", 33.9),
-            ("4. Голос", 49.4),
-            ("5. DeepSeek", 63.7),
-            ("6. Переводчик", 77.3),
-            ("7. Обновления", 91.8)
+            ("2. Доступ", 16.6),
+            ("3. Авто", 31.7),
+            ("4. Голос", 46.2),
+            ("5. DeepSeek", 60.0),
+            ("6. Переводчик", 72.6),
+            ("7. Обновления", 86.2)
         ]
 
         let row1 = NSStackView()
@@ -670,7 +670,7 @@ final class HelpAssistantWindowController: NSObject, NSTableViewDataSource, NSTa
     }
 
     @objc private func seekToChapter(_ sender: NSButton) {
-        let offsets = [0.0, 18.9, 33.9, 49.4, 63.7, 77.3, 91.8]
+        let offsets = [0.0, 16.6, 31.7, 46.2, 60.0, 72.6, 86.2]
         guard sender.tag >= 0 && sender.tag < offsets.count else { return }
         ensureVideoLoaded()
         let time = CMTime(seconds: offsets[sender.tag], preferredTimescale: 600)

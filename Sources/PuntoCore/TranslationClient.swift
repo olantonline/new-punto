@@ -65,11 +65,12 @@ public final class TranslationClient: Sendable {
         guard !trimmed.isEmpty else { throw TranslationError.clipboard }
 
         if let key = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !key.isEmpty,
+           key.count >= 12,
            value.contains(key) {
             throw TranslationError.confidential
         }
-        if trimmed.range(of: #"(?i)(?:^|[^a-z0-9])sk-[A-Za-z0-9_\-]{12,}"#, options: .regularExpression) != nil {
+        // Only block genuine standalone API keys (e.g. sk- followed by >= 28 alphanumeric chars)
+        if trimmed.range(of: #"(?<![A-Za-z0-9])sk-[A-Za-z0-9]{28,}(?![A-Za-z0-9])"#, options: .regularExpression) != nil {
             throw TranslationError.confidential
         }
     }

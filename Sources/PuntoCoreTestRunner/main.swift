@@ -319,11 +319,19 @@ runner.expectEqual(try? stream.finish(), "[[en>ru]]\nПривет", "stream fini
 
 var blockedKey = false
 do {
-    try TranslationClient.validateOutgoingText("my key sk-1234567890abcdef", apiKey: nil)
+    try TranslationClient.validateOutgoingText("my key sk-1234567890abcdef1234567890abcd", apiKey: nil)
 } catch let err as TranslationError {
     blockedKey = (err == .confidential)
 } catch {}
 runner.expect(blockedKey, "blocks sk- secret leakage")
+
+var allowedNormalText = true
+do {
+    try TranslationClient.validateOutgoingText("Привет, это обычный текст для перевода (task-123, sk-short).", apiKey: "sk-realkey00000000000000000000")
+} catch {
+    allowedNormalText = false
+}
+runner.expect(allowedNormalText, "allows normal text without false-positive confidential block")
 
 let trHelp = HelpKnowledgeBase.answerLocally(question: "Как перевести область экрана скриншотом?", runtimeSummary: "OK")
 runner.expect(trHelp.contains("⌃⌥S"), "Help matches translator screenshot topic")

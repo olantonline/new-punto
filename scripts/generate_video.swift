@@ -23,7 +23,8 @@ struct SceneSpec {
     let id: Int
     let title: String
     let subtitle: String
-    let narration: String
+    let displayCaption: String
+    let spokenText: String
     let badgeText: String
     let accent: NSColor
 }
@@ -33,7 +34,8 @@ let scenes: [SceneSpec] = [
         id: 1,
         title: "Знакомство с NewPunto",
         subtitle: "Умный переключатель раскладки, переводчик и ИИ-помощник",
-        narration: "Здравствуйте! Это краткая видеоинструкция по программе Нью Пунто — умному переключателю раскладки, переводчику и ИИ-помощнику для мак О Эс. После запуска значок программы появляется вверху экрана справа: квадрат со стрелками и буквами Эр У или И Эн показывает, что система активно работает.",
+        displayCaption: "Здравствуйте! Это краткая видеоинструкция по NewPunto — умному переключателю раскладки, переводчику и ИИ-помощнику для macOS. Значок вверху справа показывает статус: [⇄] RU или EN — система работает.",
+        spokenText: "Здравствуйте! Это краткая видеоинструкция по программе Нью Пунто — умному переключателю раскладки, переводчику и ИИ-помощнику для мак. После запуска значок программы появляется вверху экрана справа: квадрат со стрелками и буквами Эр У или И Эн показывает, что система активно работает.",
         badgeText: "Шаг 1 из 7 • Верхняя панель macOS",
         accent: NSColor(calibratedRed: 0.16, green: 0.45, blue: 0.96, alpha: 1)
     ),
@@ -41,7 +43,8 @@ let scenes: [SceneSpec] = [
         id: 2,
         title: "Универсальный доступ за 10 секунд",
         subtitle: "Однократная выдача прав для отслеживания ввода",
-        narration: "Чтобы программа могла исправлять текст, один раз включите её в Системных настройках в разделе Универсальный доступ. Если после обновления значок остался с предупреждением, сбросьте старую запись одной командой ти си си ютил в Терминале.",
+        displayCaption: "Чтобы программа исправляла текст, включите её в Системных настройках → Универсальный доступ. После обновления без сертификата Apple обновите права в Терминале командой tccutil reset Accessibility com.newpunto.app.",
+        spokenText: "Чтобы программа могла исправлять текст, один раз включите её в Системных настройках, в разделе Универсальный доступ. Если после обновления значок остался с предупреждением, сбросьте старую запись одной командой в Терминале и перезапустите приложение.",
         badgeText: "Шаг 2 из 7 • Настройка прав",
         accent: NSColor(calibratedRed: 0.95, green: 0.56, blue: 0.12, alpha: 1)
     ),
@@ -49,7 +52,8 @@ let scenes: [SceneSpec] = [
         id: 3,
         title: "Автопереключение и горячие клавиши",
         subtitle: "Мгновенное исправление раскладки без лишних усилий",
-        narration: "Пишите в любой программе как обычно. Если вы забыли сменить раскладку, после пробела программа сама превратит джи эйч би ди ти эн в привет, а руддщ в хэллоу. Нажмите Эскейп для мгновенной отмены или Контрол Оптион Пробел для ручного исправления слова.",
+        displayCaption: "Пишите как обычно: после пробела «ghbdtn» превратится в «привет», а «руддщ» — в «hello». Нажмите Esc для отмены, ⌃⌥Space (или ⇧⇧) — для ручного исправления слова или выделения.",
+        spokenText: "Пишите в любой программе как обычно. Если вы забыли сменить раскладку, после пробела программа сама исправит слово на нужном языке. Нажмите Эскейп для мгновенной отмены, или Контрол Опшн Пробел для ручного исправления слова и выделенного текста.",
         badgeText: "Шаг 3 из 7 • Автопереключение RU ↔ EN",
         accent: NSColor(calibratedRed: 0.10, green: 0.72, blue: 0.48, alpha: 1)
     ),
@@ -57,7 +61,8 @@ let scenes: [SceneSpec] = [
         id: 4,
         title: "Дообучение голосом и правой кнопкой",
         subtitle: "Вайбкодинг-правки прямо из любого окна",
-        narration: "Если программа ошиблась, нажмите Оптион плюс правая кнопка мыши в любом месте экрана или кликните правой кнопкой по значку вверху. Надиктуйте голосом, например: не переключай слово докер — и правило сохранится сразу.",
+        displayCaption: "Если программа ошиблась, нажмите ⌥ Option + Правая кнопка мыши (или кликните правой кнопкой по [⇄] вверху) и надиктуйте голосом: «не переключай слово докер» — правило сохранится сразу.",
+        spokenText: "Если программа ошиблась, нажмите Опшн плюс правая кнопка мыши в любом месте экрана, или кликните правой кнопкой по значку вверху. Надиктуйте голосом, например: не переключай слово докер — и правило сохранится сразу.",
         badgeText: "Шаг 4 из 7 • Голосовое обучение",
         accent: NSColor(calibratedRed: 0.88, green: 0.25, blue: 0.36, alpha: 1)
     ),
@@ -65,7 +70,8 @@ let scenes: [SceneSpec] = [
         id: 5,
         title: "Подключение DeepSeek и обучение ИИ",
         subtitle: "Умный разбор спорных слов и пакетное дообучение",
-        narration: "В настройках во вкладке ИИ выберите Дипсик, Опен Эй Ай, Джемини или локальную Оллама и сохраните ключ. Нейросеть поможет разбирать спорные слова по контексту, дообучаться на журнале и отвечать в чате помощника.",
+        displayCaption: "Во вкладке «ИИ» выберите DeepSeek, Ollama, OpenAI или Gemini и сохраните API-ключ в связке ключей macOS. Нейросеть разбирает спорные слова и дообучает программу на истории исправлений.",
+        spokenText: "В настройках во вкладке ИИ выберите ДипСик, Опен Эй Ай, Джемини или локальную Олламу и сохраните ваш ключ. Нейросеть поможет разбирать спорные слова по контексту, дообучаться на журнале и отвечать в чате помощника.",
         badgeText: "Шаг 5 из 7 • Нейросети и Keychain",
         accent: NSColor(calibratedRed: 0.48, green: 0.32, blue: 0.92, alpha: 1)
     ),
@@ -73,21 +79,40 @@ let scenes: [SceneSpec] = [
         id: 6,
         title: "Переводчик текста и экрана (OCR)",
         subtitle: "42 языка, 4 стиля и мгновенный захват области экрана",
-        narration: "Также в программу встроен быстрый переводчик на сорок два языка. Нажмите Контрол Оптион Ти для перевода выделенного текста или Контрол Оптион Эс, чтобы выделить область экрана — программа распознает текст локально и сразу переведёт его.",
+        displayCaption: "⌃⌥T — перевести выделенный текст (или буфер), ⌃⌥R / ⌃⌥E — на русский / английский, ⌃⌥S — выделить область экрана для локального распознавания (Apple Vision OCR) и мгновенного перевода.",
+        spokenText: "Также в программу встроен быстрый переводчик на сорок два языка. Нажмите Контрол Опшн Ти для перевода выделенного текста, или Контрол Опшн Эс, чтобы выделить любую область экрана — программа распознает текст локально и сразу переведёт его.",
         badgeText: "Шаг 6 из 7 • Встроенный переводчик",
         accent: NSColor(calibratedRed: 0.08, green: 0.62, blue: 0.82, alpha: 1)
     ),
     SceneSpec(
         id: 7,
         title: "Ассистент и еженедельные обновления",
-        subtitle: "Подсказки голосом и автозагрузка новых релизов",
-        narration: "В меню всегда открыта эта инструкция и голосовой ИИ-ассистент. Раз в неделю программа сама проверяет свежие релизы в репозитории и скачивает обновления. Приятной работы с Нью Пунто!",
+        subtitle: "Голосовой чат и автоматическое обновление из репозитория",
+        displayCaption: "В меню всегда открыты эта инструкция и голосовой ИИ-ассистент. Раз в неделю NewPunto сам проверяет releases/latest.json на GitHub и скачивает свежую версию. Приятной работы!",
+        spokenText: "В меню всегда открыта эта инструкция и голосовой ИИ-ассистент. Раз в неделю программа сама проверяет свежие релизы в репозитории и скачивает обновления. Приятной работы с Нью Пунто!",
         badgeText: "Шаг 7 из 7 • Готово к работе",
         accent: NSColor(calibratedRed: 0.16, green: 0.56, blue: 0.88, alpha: 1)
     )
 ]
 
-// 1. Render Russian TTS voiceover files via macOS `say -v Milena`
+// 1. Render Russian neural voiceover via macOS `Yelena Neural` (quality 2)
+final class SynthDelegate: NSObject, AVSpeechSynthesizerDelegate {
+    var finished = false
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        finished = true
+    }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        finished = true
+    }
+}
+
+let neuralVoice =
+    AVSpeechSynthesisVoice(identifier: "com.apple.ttsbundle.gryphon-neural_Yelena_ru-RU_premium")
+    ?? AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("ru") }.sorted { $0.quality.rawValue > $1.quality.rawValue }.first
+    ?? AVSpeechSynthesisVoice(language: "ru-RU")
+
+print("Using Russian voice: \(neuralVoice?.name ?? "default") (\(neuralVoice?.identifier ?? "?")) quality=\(neuralVoice?.quality.rawValue ?? -1)")
+
 struct RenderedAudio {
     let url: URL
     let duration: Double
@@ -96,22 +121,42 @@ struct RenderedAudio {
 
 var audioClips: [RenderedAudio] = []
 for scene in scenes {
-    let aiffURL = tempDir.appendingPathComponent("scene_\(scene.id).aiff")
+    let cafURL = tempDir.appendingPathComponent("scene_\(scene.id).caf")
     let m4aURL = tempDir.appendingPathComponent("scene_\(scene.id).m4a")
 
-    let sayProc = Process()
-    sayProc.executableURL = URL(fileURLWithPath: "/usr/bin/say")
-    sayProc.arguments = ["-v", "Milena", "-r", "185", "-o", aiffURL.path, scene.narration]
-    try sayProc.run()
-    sayProc.waitUntilExit()
-    guard sayProc.terminationStatus == 0 else {
-        fputs("say failed for scene \(scene.id)\n", stderr)
-        exit(1)
+    let synth = AVSpeechSynthesizer()
+    let del = SynthDelegate()
+    synth.delegate = del
+
+    let utt = AVSpeechUtterance(string: scene.spokenText)
+    utt.voice = neuralVoice
+    utt.rate = 0.51
+    utt.pitchMultiplier = 1.0
+    utt.volume = 1.0
+
+    var outFile: AVAudioFile?
+    synth.write(utt) { buffer in
+        guard let pcm = buffer as? AVAudioPCMBuffer, pcm.frameLength > 0 else { return }
+        if outFile == nil {
+            outFile = try? AVAudioFile(
+                forWriting: cafURL,
+                settings: pcm.format.settings,
+                commonFormat: pcm.format.commonFormat,
+                interleaved: pcm.format.isInterleaved
+            )
+        }
+        try? outFile?.write(from: pcm)
     }
+
+    let deadline = Date().addingTimeInterval(45.0)
+    while !del.finished && Date() < deadline {
+        RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05))
+    }
+    outFile = nil
 
     let convProc = Process()
     convProc.executableURL = URL(fileURLWithPath: "/usr/bin/afconvert")
-    convProc.arguments = ["-f", "m4af", "-d", "aac", aiffURL.path, m4aURL.path]
+    convProc.arguments = ["-f", "m4af", "-d", "aac", "-b", "128000", cafURL.path, m4aURL.path]
     try convProc.run()
     convProc.waitUntilExit()
     guard convProc.terminationStatus == 0 else {
@@ -203,7 +248,6 @@ func drawSceneVisual(scene: SceneSpec, progress t: Double) {
 
     switch scene.id {
     case 1:
-        // Animated macOS menu bar
         let bar = NSRect(x: 110, y: 410, width: w - 220, height: 52)
         drawRoundedCard(bar, radius: 12, fill: NSColor(calibratedWhite: 0.22, alpha: 1), stroke: NSColor.white.withAlphaComponent(0.15))
         drawText("   Finder   Файл   Правка   Вид", at: NSPoint(x: 136, y: 426), font: .systemFont(ofSize: 16, weight: .medium), color: .white.withAlphaComponent(0.85))
@@ -213,7 +257,6 @@ func drawSceneVisual(scene: SceneSpec, progress t: Double) {
         drawCenteredText("⇄  RU", in: pill, font: .monospacedSystemFont(ofSize: 17, weight: .bold), color: .white)
         drawText("14:55", at: NSPoint(x: w - 205, y: 426), font: .systemFont(ofSize: 16, weight: .semibold), color: .white.withAlphaComponent(0.85))
 
-        // Three status cards
         let statuses: [(String, String, NSColor)] = [
             ("⇄  RU / EN", "Активно: автопереключение работает", NSColor(calibratedRed: 0.12, green: 0.72, blue: 0.45, alpha: 1)),
             ("⏸  RU / EN", "Пауза: переключение временно остановлено", NSColor(calibratedWhite: 0.45, alpha: 1)),
@@ -251,7 +294,6 @@ func drawSceneVisual(scene: SceneSpec, progress t: Double) {
         drawText("tccutil reset Accessibility com.newpunto.app", at: NSPoint(x: 165, y: 173), font: .monospacedSystemFont(ofSize: 17, weight: .semibold), color: NSColor(calibratedRed: 0.45, green: 0.92, blue: 0.65, alpha: 1))
 
     case 3:
-        // Live typing demo: ghbdtn -> привет, руддщ -> hello
         let editor = NSRect(x: 130, y: 230, width: w - 260, height: 235)
         drawRoundedCard(editor, radius: 16, fill: NSColor(calibratedWhite: 0.17, alpha: 1), stroke: NSColor.white.withAlphaComponent(0.14))
         drawText("Любое окно macOS (Заметки, Telegram, Браузер, Word…)", at: NSPoint(x: 160, y: 428), font: .systemFont(ofSize: 15, weight: .medium), color: .white.withAlphaComponent(0.65))
@@ -290,7 +332,6 @@ func drawSceneVisual(scene: SceneSpec, progress t: Double) {
         }
 
     case 4:
-        // Voice feedback HUD
         let hud = NSRect(x: 160, y: 160, width: w - 320, height: 310)
         drawRoundedCard(hud, radius: 18, fill: NSColor(calibratedWhite: 0.18, alpha: 1), stroke: scene.accent)
         drawText("⌥ Option + Правая кнопка мыши  (или правый клик по [⇄] вверху)", at: NSPoint(x: 190, y: 428), font: .systemFont(ofSize: 16, weight: .semibold), color: .white.withAlphaComponent(0.85))
@@ -306,7 +347,6 @@ func drawSceneVisual(scene: SceneSpec, progress t: Double) {
         }
 
     case 5:
-        // AI providers & Keychain
         let providers = ["DeepSeek", "Ollama (локально)", "OpenAI", "Google Gemini"]
         for (i, p) in providers.enumerated() {
             let pill = NSRect(x: 125 + CGFloat(i) * 260, y: 400, width: 240, height: 56)
@@ -333,7 +373,6 @@ func drawSceneVisual(scene: SceneSpec, progress t: Double) {
         }
 
     case 6:
-        // Translator screenshot + popup
         let leftBox = NSRect(x: 115, y: 175, width: 470, height: 295)
         drawRoundedCard(leftBox, radius: 14, fill: NSColor(calibratedWhite: 0.18, alpha: 1), stroke: NSColor.white.withAlphaComponent(0.25))
         drawText("Область экрана (⌃⌥S) + Apple Vision OCR", at: NSPoint(x: 140, y: 432), font: .systemFont(ofSize: 15, weight: .bold), color: scene.accent)
@@ -355,7 +394,6 @@ func drawSceneVisual(scene: SceneSpec, progress t: Double) {
         drawCenteredText("Скопировать ↩", in: btn2, font: .systemFont(ofSize: 16, weight: .semibold), color: .white)
 
     default:
-        // Summary & weekly updates
         let cards: [(String, String)] = [
             ("📖 Инструкция и ИИ-ассистент", "Все разделы и голосовой чат 🎤 в одном окне"),
             ("🔄 Автообновление раз в неделю", "Проверка releases/latest.json и скачивание .pkg с SHA-256"),
@@ -399,7 +437,6 @@ func makeFrameBuffer(scene: SceneSpec, progress: Double, pool: CVPixelBufferPool
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: false)
 
-    // Background gradient
     let bgRect = NSRect(x: 0, y: 0, width: width, height: height)
     let bgGrad = NSGradient(colors: [
         NSColor(calibratedRed: 0.06, green: 0.08, blue: 0.14, alpha: 1),
@@ -407,7 +444,6 @@ func makeFrameBuffer(scene: SceneSpec, progress: Double, pool: CVPixelBufferPool
     ])!
     bgGrad.draw(in: bgRect, angle: -35)
 
-    // Top header badge + title
     let badgeRect = NSRect(x: 72, y: CGFloat(height) - 72, width: 350, height: 34)
     drawRoundedCard(badgeRect, radius: 17, fill: scene.accent.withAlphaComponent(0.22), stroke: scene.accent)
     drawCenteredText(scene.badgeText, in: badgeRect, font: .systemFont(ofSize: 14, weight: .semibold), color: .white)
@@ -415,13 +451,11 @@ func makeFrameBuffer(scene: SceneSpec, progress: Double, pool: CVPixelBufferPool
     drawText(scene.title, at: NSPoint(x: 72, y: CGFloat(height) - 126), font: .systemFont(ofSize: 34, weight: .bold), color: .white)
     drawText(scene.subtitle, at: NSPoint(x: 72, y: CGFloat(height) - 158), font: .systemFont(ofSize: 17, weight: .regular), color: .white.withAlphaComponent(0.72))
 
-    // Center visual card
     drawSceneVisual(scene: scene, progress: progress)
 
-    // Bottom subtitle bar
     let subBox = NSRect(x: 72, y: 18, width: CGFloat(width) - 144, height: 90)
     drawRoundedCard(subBox, radius: 12, fill: NSColor.black.withAlphaComponent(0.45), stroke: NSColor.white.withAlphaComponent(0.12))
-    drawWrappedText(scene.narration, in: subBox.insetBy(dx: 16, dy: 10), font: .systemFont(ofSize: 13.5, weight: .medium), color: .white.withAlphaComponent(0.92))
+    drawWrappedText(scene.displayCaption, in: subBox.insetBy(dx: 16, dy: 10), font: .systemFont(ofSize: 13.5, weight: .medium), color: .white.withAlphaComponent(0.92))
 
     NSGraphicsContext.restoreGraphicsState()
     return pb
@@ -452,7 +486,7 @@ writer.finishWriting {
 }
 finishGroup.wait()
 
-// 3. Mux video track + sequential Russian voiceover tracks into final MP4
+// 3. Mux video track + sequential Russian neural voiceover tracks into final MP4
 let comp = AVMutableComposition()
 let videoAsset = AVURLAsset(url: videoOnlyURL)
 

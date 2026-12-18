@@ -20,7 +20,7 @@ open releases/NewPunto-*.pkg
 ```
 Или для удалённой загрузки с GitHub (после публикации вашего репозитория):
 ```bash
-curl -L -o ~/Downloads/NewPunto.pkg "https://raw.githubusercontent.com/olantonline/new-punto/main/releases/NewPunto-1.1.1.pkg" && open ~/Downloads/NewPunto.pkg
+curl -L -o ~/Downloads/NewPunto.pkg "https://raw.githubusercontent.com/olantonline/new-punto/main/releases/NewPunto-1.1.2.pkg" && open ~/Downloads/NewPunto.pkg
 ```
 
 ## Первый запуск после установки

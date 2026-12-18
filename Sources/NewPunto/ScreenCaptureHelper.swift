@@ -55,8 +55,8 @@ enum ClipboardMaterialReader {
         return try encodePNG(img)
     }
 
-    /// Reads selected text via Accessibility FIRST (no clipboard overwrite!),
-    /// then falls back to clipboard text or clipboard screenshot/image.
+    /// Reads selected text via Accessibility FIRST, then via Cmd+C (for Chrome/Electron/Antigravity)
+    /// without overwriting the user's clipboard, and finally falls back to existing clipboard text or image.
     @MainActor
     static func readSelectedOrClipboard() throws -> (material: TranslationMaterial, cameFromSelection: Bool) {
         if let selected = AccessibilityHelper.readSelectedTextViaAX(),
@@ -64,18 +64,22 @@ enum ClipboardMaterialReader {
             return (.text(selected), true)
         }
 
+        if let copiedSelection = AccessibilityHelper.readSelectedTextViaClipboard(),
+           !copiedSelection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return (.text(copiedSelection), true)
+        }
+
         let board = NSPasteboard.general
         let types = Set(board.types?.map(\.rawValue) ?? [])
         let concealed: Set<String> = [
             "org.nspasteboard.ConcealedType",
-            "org.nspasteboard.TransientType",
-            "com.agilebits.onepassword",
-            "com.typeit4me.clipping"
+            "com.agilebits.onepassword"
         ]
         if !types.isDisjoint(with: concealed) {
             throw TranslationError.confidential
         }
-        if types.contains(NSPasteboard.PasteboardType.fileURL.rawValue) && !types.contains(NSPasteboard.PasteboardType.string.rawValue) {
+        if types.contains(NSPasteboard.PasteboardType.fileURL.rawValue) &&
+           !types.contains(NSPasteboard.PasteboardType.string.rawValue) {
             throw TranslationError.clipboard
         }
 
@@ -90,6 +94,30 @@ enum ClipboardMaterialReader {
             }
         }
         throw TranslationError.clipboard
+    }
+
+    /// Fallback interactive area capture using macOS's built-in `/usr/sbin/screencapture -i -x`.
+    /// Works even when Screen Recording permission hasn't been granted to NewPunto itself.
+    static func captureInteractiveWithSystemTool() async throws -> Data? {
+        try await Task.detached(priority: .userInitiated) {
+            let tmp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("newpunto_cap_\(UUID().uuidString).png")
+            defer { try? FileManager.default.removeItem(at: tmp) }
+
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            proc.arguments = ["-i", "-x", tmp.path]
+            try proc.run()
+            proc.waitUntilExit()
+
+            // If user pressed Esc to cancel, file does not exist
+            guard FileManager.default.fileExists(atPath: tmp.path),
+                  let rawData = try? Data(contentsOf: tmp),
+                  !rawData.isEmpty else {
+                return nil
+            }
+            return try ClipboardMaterialReader.encodeFromFileData(rawData)
+        }.value
     }
 }
 
