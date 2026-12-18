@@ -63,6 +63,8 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
     private var statusLabel: NSTextField!
 
     private var currentError: TranslationError?
+    private var isCapturingInteractive = false
+    private var lastInvokeMaterialCameFromCapture = false
 
     init(
         settingsStore: SettingsStore,
@@ -76,7 +78,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
     }
 
     func invoke(command: TranslationCommand) {
-        guard !regionSelector.active else { return }
+        guard !regionSelector.active, !isCapturingInteractive else { return }
         let tConfig = settingsStore.current.translationConfig
         guard tConfig.isEnabled else { return }
 
@@ -94,6 +96,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
                         do {
                             let png = try await RegionCaptureSelector.capture(rect)
                             try Task.checkCancellation()
+                            self.lastInvokeMaterialCameFromCapture = true
                             self.present(
                                 material: .picture(png),
                                 destination: tConfig.target,
@@ -109,14 +112,17 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
             } else {
                 // Seamless fallback to macOS native `/usr/sbin/screencapture -i -x`
                 // so area capture works immediately even without Screen Recording TCC grant.
+                isCapturingInteractive = true
                 activeTask?.cancel()
                 activeTask = Task { @MainActor [weak self] in
                     guard let self else { return }
+                    defer { self.isCapturingInteractive = false }
                     do {
                         guard let png = try await ClipboardMaterialReader.captureInteractiveWithSystemTool() else {
                             return // User cancelled with Esc
                         }
                         try Task.checkCancellation()
+                        self.lastInvokeMaterialCameFromCapture = true
                         self.present(
                             material: .picture(png),
                             destination: tConfig.target,
@@ -139,20 +145,27 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         case .translate, .capture: target = tConfig.target
         }
 
-        do {
-            let captured = try ClipboardMaterialReader.readSelectedOrClipboard()
-            if case .text(let value) = captured.material {
-                let apiKey = KeychainHelper.loadAPIKey(account: settingsStore.current.aiConfig.provider.rawValue)
-                try TranslationClient.validateOutgoingText(value, apiKey: apiKey)
+        activeTask?.cancel()
+        activeTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let captured = try await ClipboardMaterialReader.readSelectedOrClipboard()
+                try Task.checkCancellation()
+                if case .text(let value) = captured.material {
+                    let apiKey = KeychainHelper.loadAPIKey(account: settingsStore.current.aiConfig.provider.rawValue)
+                    try TranslationClient.validateOutgoingText(value, apiKey: apiKey)
+                }
+                self.lastInvokeMaterialCameFromCapture = false
+                self.present(
+                    material: captured.material,
+                    destination: target,
+                    cameFromSelection: captured.cameFromSelection,
+                    near: mousePoint
+                )
+            } catch {
+                if Task.isCancelled { return }
+                self.prepareAndShowError(TranslationError.from(error), near: mousePoint)
             }
-            present(
-                material: captured.material,
-                destination: target,
-                cameFromSelection: captured.cameFromSelection,
-                near: mousePoint
-            )
-        } catch {
-            prepareAndShowError(TranslationError.from(error), near: mousePoint)
         }
     }
 
@@ -231,7 +244,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
             imagePreview.image = NSImage(data: png)
             imagePreview.isHidden = false
             originalScrollView.isHidden = true
-            headerTitleLabel.stringValue = "Снимок экрана (OCR)"
+            headerTitleLabel.stringValue = lastInvokeMaterialCameFromCapture ? "Снимок экрана (OCR)" : "Изображение из буфера (OCR)"
         }
 
         setFormattedOutput("")
@@ -683,6 +696,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
             switch err {
             case .noKey, .invalidKey: errorActionButton?.title = "Открыть настройки ИИ"
             case .permission, .cannotCapture: errorActionButton?.title = "Настройки записи экрана"
+            case .accessibility: errorActionButton?.title = "Открыть настройки прав"
             case .balance: errorActionButton?.title = "Открыть DeepSeek"
             default: errorActionButton?.title = (currentMaterial != nil) ? "Повторить" : "Закрыть"
             }
@@ -805,6 +819,9 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
                 NSWorkspace.shared.open(url)
             }
+        case .accessibility:
+            hidePanel()
+            AccessibilityHelper.openAccessibilitySettings()
         case .balance:
             if let url = URL(string: "https://platform.deepseek.com/usage") {
                 NSWorkspace.shared.open(url)

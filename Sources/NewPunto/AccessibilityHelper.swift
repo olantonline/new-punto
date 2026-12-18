@@ -25,22 +25,108 @@ public enum AccessibilityHelper {
     /// Reads currently selected text from the focused UI element using Accessibility API.
     public static func readSelectedTextViaAX() -> String? {
         let systemWide = AXUIElementCreateSystemWide()
+        if let txt = extractSelectedText(fromContainer: systemWide) {
+            return txt
+        }
+        if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            let appElement = AXUIElementCreateApplication(pid)
+            if let txt = extractSelectedText(fromContainer: appElement) {
+                return txt
+            }
+        }
+        return nil
+    }
+
+    private static func extractSelectedText(fromContainer container: AXUIElement) -> String? {
         var focusedObj: CFTypeRef?
-        let focusErr = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedObj)
+        let focusErr = AXUIElementCopyAttributeValue(container, kAXFocusedUIElementAttribute as CFString, &focusedObj)
         guard focusErr == .success, let focusedElement = focusedObj else {
             return nil
         }
-
         let axElement = focusedElement as! AXUIElement
+
         var selectedObj: CFTypeRef?
         let selErr = AXUIElementCopyAttributeValue(axElement, kAXSelectedTextAttribute as CFString, &selectedObj)
-        guard selErr == .success, let selectedText = selectedObj as? String, !selectedText.isEmpty else {
-            return nil
+        if selErr == .success, let selectedText = selectedObj as? String, !selectedText.isEmpty {
+            return selectedText
         }
-        return selectedText
+
+        // Fallback for elements exposing AXSelectedTextRange + AXStringForRange instead of AXSelectedText
+        var rangeObj: CFTypeRef?
+        let rangeErr = AXUIElementCopyAttributeValue(axElement, kAXSelectedTextRangeAttribute as CFString, &rangeObj)
+        if rangeErr == .success, let rangeVal = rangeObj {
+            var strObj: CFTypeRef?
+            let strErr = AXUIElementCopyParameterizedAttributeValue(
+                axElement,
+                kAXStringForRangeParameterizedAttribute as CFString,
+                rangeVal,
+                &strObj
+            )
+            if strErr == .success, let rangedText = strObj as? String, !rangedText.isEmpty {
+                return rangedText
+            }
+        }
+        return nil
     }
 
-    /// Reads selected text via Cmd+C while preserving the user's existing pasteboard contents.
+    /// Reads selected text via Cmd+C asynchronously without blocking the main run loop
+    /// and waits for physically held modifiers (e.g. Control+Option from ⌃⌥T) to release first.
+    @MainActor
+    public static func readSelectedTextViaClipboardAsync() async -> String? {
+        guard isTrusted(prompt: false) else { return nil }
+
+        // Wait up to 450ms for physical modifier keys (⌃⌥⇧⌘) to be released so ⌘C
+        // does not become ⌃⌥⌘C inside browsers/Electron/macOS apps.
+        let modifierMask: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
+        let releaseDeadline = Date().addingTimeInterval(0.45)
+        while !CGEventSource.flagsState(.hidSystemState).intersection(modifierMask).isEmpty && Date() < releaseDeadline {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        let pasteboard = NSPasteboard.general
+        let previousItems = pasteboard.pasteboardItems?.compactMap { item -> [NSPasteboard.PasteboardType: Data]? in
+            var dict: [NSPasteboard.PasteboardType: Data] = [:]
+            for type in item.types {
+                if let data = item.data(forType: type) {
+                    dict[type] = data
+                }
+            }
+            return dict.isEmpty ? nil : dict
+        } ?? []
+
+        let changeCountBefore = pasteboard.changeCount
+        postShortcut(keyCode: CGKeyCode(kVK_ANSI_C), flags: .maskCommand)
+
+        let deadline = Date().addingTimeInterval(0.36)
+        while pasteboard.changeCount == changeCountBefore && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        guard pasteboard.changeCount != changeCountBefore else {
+            return nil
+        }
+
+        let copied = pasteboard.string(forType: .string)
+            ?? pasteboard.string(forType: NSPasteboard.PasteboardType("public.utf8-plain-text"))
+
+        // Restore previous pasteboard contents cleanly in a single write
+        pasteboard.clearContents()
+        let restoredObjects: [NSPasteboardItem] = previousItems.map { dict in
+            let newItem = NSPasteboardItem()
+            for (type, data) in dict {
+                newItem.setData(data, forType: type)
+            }
+            return newItem
+        }
+        if !restoredObjects.isEmpty {
+            pasteboard.writeObjects(restoredObjects)
+        }
+
+        guard let copied, !copied.isEmpty else { return nil }
+        return copied
+    }
+
+    /// Synchronous convenience wrapper kept for non-async callers.
     public static func readSelectedTextViaClipboard() -> String? {
         let pasteboard = NSPasteboard.general
         let previousItems = pasteboard.pasteboardItems?.compactMap { item -> [NSPasteboard.PasteboardType: Data]? in
@@ -56,7 +142,6 @@ public enum AccessibilityHelper {
         let changeCountBefore = pasteboard.changeCount
         postShortcut(keyCode: CGKeyCode(kVK_ANSI_C), flags: .maskCommand)
 
-        // Wait briefly for the target app to populate the pasteboard
         let deadline = Date().addingTimeInterval(0.22)
         while pasteboard.changeCount == changeCountBefore && Date() < deadline {
             usleep(10_000)
@@ -68,14 +153,16 @@ public enum AccessibilityHelper {
 
         let copied = pasteboard.string(forType: .string)
 
-        // Restore previous pasteboard contents
         pasteboard.clearContents()
-        for dict in previousItems {
+        let restoredObjects: [NSPasteboardItem] = previousItems.map { dict in
             let newItem = NSPasteboardItem()
             for (type, data) in dict {
                 newItem.setData(data, forType: type)
             }
-            pasteboard.writeObjects([newItem])
+            return newItem
+        }
+        if !restoredObjects.isEmpty {
+            pasteboard.writeObjects(restoredObjects)
         }
 
         guard let copied, !copied.isEmpty else { return nil }

@@ -290,6 +290,7 @@ public enum TranslationError: Error, LocalizedError, Equatable, Sendable {
     case confidential
     case cannotCapture
     case permission
+    case accessibility
     case invalidResponse
     case rejected
 
@@ -325,6 +326,8 @@ public enum TranslationError: Error, LocalizedError, Equatable, Sendable {
             return "Снимок не получен. Проверьте разрешение на запись экрана в macOS."
         case .permission:
             return "Разрешите NewPunto «Запись экрана» в Системных настройках (или скопируйте снимок через ⇧⌃⌘4 в буфер)."
+        case .accessibility:
+            return "Нет прав на чтение выделенного текста («Обход защиты системы и приложений» / «Универсальный доступ»). Выдайте права или сначала скопируйте текст через ⌘C."
         case .invalidResponse:
             return "Сервис не вернул перевод. Попробуйте ещё раз."
         case .rejected:

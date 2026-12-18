@@ -55,16 +55,17 @@ enum ClipboardMaterialReader {
         return try encodePNG(img)
     }
 
-    /// Reads selected text via Accessibility FIRST, then via Cmd+C (for Chrome/Electron/Antigravity)
-    /// without overwriting the user's clipboard, and finally falls back to existing clipboard text or image.
+    /// Reads selected text via Accessibility FIRST, then via async modifier-safe Cmd+C
+    /// (for Chrome/Electron/Antigravity) without overwriting the user's clipboard,
+    /// and finally falls back to existing clipboard text or image.
     @MainActor
-    static func readSelectedOrClipboard() throws -> (material: TranslationMaterial, cameFromSelection: Bool) {
+    static func readSelectedOrClipboard() async throws -> (material: TranslationMaterial, cameFromSelection: Bool) {
         if let selected = AccessibilityHelper.readSelectedTextViaAX(),
            !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return (.text(selected), true)
         }
 
-        if let copiedSelection = AccessibilityHelper.readSelectedTextViaClipboard(),
+        if let copiedSelection = await AccessibilityHelper.readSelectedTextViaClipboardAsync(),
            !copiedSelection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return (.text(copiedSelection), true)
         }
@@ -83,9 +84,16 @@ enum ClipboardMaterialReader {
             throw TranslationError.clipboard
         }
 
-        if let text = board.string(forType: .string),
+        if let text = board.string(forType: .string)
+            ?? board.string(forType: NSPasteboard.PasteboardType("public.utf8-plain-text")),
            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return (.text(text), false)
+        }
+
+        // If Accessibility isn't granted, reading selected text via AX/Cmd+C was skipped;
+        // don't silently grab a stale clipboard screenshot instead of telling the user.
+        if !AccessibilityHelper.isTrusted(prompt: false) {
+            throw TranslationError.accessibility
         }
 
         for type in [NSPasteboard.PasteboardType.png, .tiff, NSPasteboard.PasteboardType("public.jpeg")] {

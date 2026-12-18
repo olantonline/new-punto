@@ -371,6 +371,7 @@ let ocrBlocks: [LocalVisionOCR.ObservedTextBlock] = [
 let reconstructedOCR = LocalVisionOCR.reconstructLayout(ocrBlocks)
 runner.expect(reconstructedOCR.contains("Main Article Title\n\nFirst wrapped sentence that continues onto the second line cleanly.\n\nSecond paragraph after gap."), "OCR layout merges soft wraps and separates heading & paragraphs")
 runner.expect(reconstructedOCR.contains("• First item\n• Second item"), "OCR layout keeps list items on separate lines")
+runner.expect((TranslationError.accessibility.errorDescription ?? "").contains("Обход защиты"), "Accessibility error mentions new macOS permission pane")
 
 print("PuntoCoreTestRunner: \(runner.passed) passed, \(runner.failed) failed")
 if runner.failed > 0 {
