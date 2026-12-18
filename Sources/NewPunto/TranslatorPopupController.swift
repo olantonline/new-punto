@@ -184,12 +184,12 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         currentError = nil
 
         ensurePanel()
-        originalTextView.string = "Does the quoted price include delivery to Moscow?"
+        setOriginalText("Does the quoted price include delivery to Moscow?")
         originalScrollView.isHidden = false
         imagePreview.isHidden = true
         headerTitleLabel.stringValue = "Английский · Пример перевода"
         latestOutput = sampleTranslation(style: currentStyle)
-        outputTextView.string = latestOutput
+        setFormattedOutput(latestOutput)
         syncControlsState()
         showPanel(near: NSEvent.mouseLocation)
     }
@@ -223,7 +223,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         ensurePanel()
         switch material {
         case .text(let txt):
-            originalTextView.string = txt
+            setOriginalText(txt)
             originalScrollView.isHidden = false
             imagePreview.isHidden = true
             headerTitleLabel.stringValue = "\(TranslationDestination.languageName(currentSourceCode))\(cameFromSelection ? " (выделение)" : "")"
@@ -234,7 +234,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
             headerTitleLabel.stringValue = "Снимок экрана (OCR)"
         }
 
-        outputTextView.string = ""
+        setFormattedOutput("")
         showPanel(near: point)
         runTranslation()
     }
@@ -250,7 +250,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         originalScrollView.isHidden = true
         imagePreview.isHidden = true
         headerTitleLabel.stringValue = "Переводчик NewPunto"
-        outputTextView.string = error.errorDescription ?? "Ошибка"
+        setPlainOutput(error.errorDescription ?? "Ошибка")
         spinner.stopAnimation(nil)
         syncControlsState()
         showPanel(near: point)
@@ -260,7 +260,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         guard let material = currentMaterial else { return }
         if isExampleMode {
             latestOutput = sampleTranslation(style: currentStyle)
-            outputTextView.string = latestOutput
+            setFormattedOutput(latestOutput)
             syncControlsState()
             return
         }
@@ -270,7 +270,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         let currentGen = generation
         currentError = nil
         latestOutput = ""
-        outputTextView.string = ""
+        setFormattedOutput("")
         spinner.startAnimation(nil)
         statusLabel.stringValue = "Перевожу через \(settingsStore.current.aiConfig.provider.displayTitle)…"
         syncControlsState()
@@ -302,7 +302,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
                 guard self.generation == currentGen else { return }
                 self.spinner.stopAnimation(nil)
                 if let ocrText = result.extractedOCRText, !ocrText.isEmpty {
-                    self.originalTextView.string = ocrText
+                    self.setOriginalText(ocrText)
                     self.originalScrollView.isHidden = false
                 }
                 self.applyOutput(result.output, isFinal: true)
@@ -313,7 +313,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
                 let tErr = TranslationError.from(error)
                 self.currentError = tErr
                 if self.latestOutput.isEmpty {
-                    self.outputTextView.string = tErr.errorDescription ?? "Ошибка"
+                    self.setPlainOutput(tErr.errorDescription ?? "Ошибка")
                 }
                 self.statusLabel.stringValue = tErr.errorDescription ?? ""
                 self.syncControlsState()
@@ -332,7 +332,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         }
         resolvedTarget = output.target
         latestOutput = output.text
-        outputTextView.string = output.text
+        setFormattedOutput(output.text)
         if isFinal {
             syncControlsState()
         }
@@ -342,13 +342,13 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         if panel != nil { return }
 
         let p = TranslatorFloatingPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 430),
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
             styleMask: [.titled, .closable, .resizable, .utilityWindow],
             backing: .buffered,
             defer: false
         )
         p.title = "NewPunto — Переводчик"
-        p.minSize = NSSize(width: 440, height: 340)
+        p.minSize = NSSize(width: 480, height: 380)
         p.isFloatingPanel = true
         p.level = .floating
         p.isReleasedWhenClosed = false
@@ -454,7 +454,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
             originalScrollView.topAnchor.constraint(equalTo: headerRow.bottomAnchor, constant: 8),
             originalScrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 14),
             originalScrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -14),
-            originalScrollView.heightAnchor.constraint(equalToConstant: 96),
+            originalScrollView.heightAnchor.constraint(equalToConstant: 112),
 
             imagePreview.topAnchor.constraint(equalTo: headerRow.bottomAnchor, constant: 8),
             imagePreview.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 14),
@@ -488,7 +488,8 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         let tv = (scroll.documentView as? NSTextView) ?? NSTextView()
         tv.isEditable = editable
         tv.isSelectable = true
-        tv.isRichText = false
+        tv.isRichText = true
+        tv.importsGraphics = false
         tv.isHorizontallyResizable = false
         tv.isVerticallyResizable = true
         tv.minSize = NSSize(width: 0, height: 0)
@@ -496,7 +497,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         tv.autoresizingMask = [.width]
         tv.textContainer?.widthTracksTextView = true
         tv.textContainer?.lineFragmentPadding = 4
-        tv.textContainerInset = NSSize(width: 10, height: 8)
+        tv.textContainerInset = NSSize(width: 14, height: 12)
         tv.font = NSFont.systemFont(ofSize: fontSize)
         tv.textColor = .labelColor
         tv.drawsBackground = true
@@ -504,9 +505,164 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
         return (scroll, tv)
     }
 
-    private func syncControlsState() {
+    private func setOriginalText(_ text: String) {
+        guard let storage = originalTextView?.textStorage else { return }
+        let attr = makeArticleAttributedString(from: text, baseFontSize: 13, baseColor: .secondaryLabelColor)
+        storage.setAttributedString(attr)
+        originalTextView?.scrollToBeginningOfDocument(nil)
+    }
+
+    private func setFormattedOutput(_ text: String) {
+        guard let tv = outputTextView, let storage = tv.textStorage else { return }
         let fontSize = CGFloat(settingsStore.current.translationConfig.fontSize)
-        outputTextView?.font = NSFont.systemFont(ofSize: fontSize)
+        let savedOrigin = outputScrollView?.contentView.bounds.origin ?? .zero
+        let attr = makeArticleAttributedString(from: text, baseFontSize: fontSize, baseColor: .labelColor)
+        storage.setAttributedString(attr)
+        if !text.isEmpty {
+            outputScrollView?.contentView.scroll(to: savedOrigin)
+            outputScrollView?.reflectScrolledClipView(outputScrollView.contentView)
+        }
+    }
+
+    private func setPlainOutput(_ text: String) {
+        guard let storage = outputTextView?.textStorage else { return }
+        let fontSize = CGFloat(settingsStore.current.translationConfig.fontSize)
+        let p = NSMutableParagraphStyle()
+        p.lineSpacing = 4
+        p.paragraphSpacing = 8
+        let attr = NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: fontSize),
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: p
+        ])
+        storage.setAttributedString(attr)
+    }
+
+    private func makeArticleAttributedString(from raw: String, baseFontSize: CGFloat, baseColor: NSColor) -> NSAttributedString {
+        let blocks = ArticleDocumentParser.parse(raw)
+        if blocks.isEmpty {
+            return NSAttributedString(string: "")
+        }
+
+        let result = NSMutableAttributedString()
+        let bodyFont = NSFont.systemFont(ofSize: baseFontSize)
+        let boldFont = NSFont.boldSystemFont(ofSize: baseFontSize)
+        let italicFont = NSFontManager.shared.convert(bodyFont, toHaveTrait: .italicFontMask)
+        let monoFont = NSFont.monospacedSystemFont(ofSize: max(11, baseFontSize - 1), weight: .regular)
+
+        func appendSpans(_ spans: [ArticleInlineSpan], font: NSFont, bold: NSFont, color: NSColor, paragraphStyle: NSParagraphStyle) {
+            for span in spans {
+                let attrs: [NSAttributedString.Key: Any]
+                switch span {
+                case .plain:
+                    attrs = [.font: font, .foregroundColor: color, .paragraphStyle: paragraphStyle]
+                case .bold:
+                    attrs = [.font: bold, .foregroundColor: color, .paragraphStyle: paragraphStyle]
+                case .italic:
+                    attrs = [.font: italicFont, .foregroundColor: color, .paragraphStyle: paragraphStyle]
+                case .code:
+                    attrs = [
+                        .font: monoFont,
+                        .foregroundColor: color,
+                        .backgroundColor: NSColor.quaternaryLabelColor.withAlphaComponent(0.25),
+                        .paragraphStyle: paragraphStyle
+                    ]
+                }
+                result.append(NSAttributedString(string: span.text, attributes: attrs))
+            }
+        }
+
+        for (idx, block) in blocks.enumerated() {
+            if idx > 0 {
+                result.append(NSAttributedString(string: "\n"))
+            }
+
+            switch block {
+            case .heading(let level, let spans):
+                let delta: CGFloat = (level <= 1) ? 4 : (level == 2 ? 2.5 : 1.2)
+                let hFont = NSFont.systemFont(ofSize: baseFontSize + delta, weight: .semibold)
+                let p = NSMutableParagraphStyle()
+                p.lineSpacing = 3
+                p.paragraphSpacingBefore = (idx == 0) ? 0 : 8
+                p.paragraphSpacing = 6
+                appendSpans(spans, font: hFont, bold: hFont, color: .labelColor, paragraphStyle: p)
+
+            case .paragraph(let spans):
+                let p = NSMutableParagraphStyle()
+                p.lineSpacing = 4.5
+                p.paragraphSpacing = 10
+                appendSpans(spans, font: bodyFont, bold: boldFont, color: baseColor, paragraphStyle: p)
+
+            case .bulletItem(let spans):
+                let nextIsList = (idx + 1 < blocks.count) && blocks[idx + 1].isListItem
+                let p = NSMutableParagraphStyle()
+                p.lineSpacing = 4
+                p.firstLineHeadIndent = 6
+                p.headIndent = 20
+                p.paragraphSpacing = nextIsList ? 4 : 10
+                let bulletAttrs: [NSAttributedString.Key: Any] = [
+                    .font: boldFont,
+                    .foregroundColor: NSColor.controlAccentColor,
+                    .paragraphStyle: p
+                ]
+                result.append(NSAttributedString(string: "•  ", attributes: bulletAttrs))
+                appendSpans(spans, font: bodyFont, bold: boldFont, color: baseColor, paragraphStyle: p)
+
+            case .numberedItem(let marker, let spans):
+                let nextIsList = (idx + 1 < blocks.count) && blocks[idx + 1].isListItem
+                let p = NSMutableParagraphStyle()
+                p.lineSpacing = 4
+                p.firstLineHeadIndent = 4
+                p.headIndent = 24
+                p.paragraphSpacing = nextIsList ? 4 : 10
+                let markerAttrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: baseFontSize, weight: .semibold),
+                    .foregroundColor: baseColor,
+                    .paragraphStyle: p
+                ]
+                result.append(NSAttributedString(string: "\(marker) ", attributes: markerAttrs))
+                appendSpans(spans, font: bodyFont, bold: boldFont, color: baseColor, paragraphStyle: p)
+
+            case .quote(let spans):
+                let p = NSMutableParagraphStyle()
+                p.lineSpacing = 4
+                p.firstLineHeadIndent = 14
+                p.headIndent = 14
+                p.paragraphSpacing = 10
+                let barAttrs: [NSAttributedString.Key: Any] = [
+                    .font: boldFont,
+                    .foregroundColor: NSColor.controlAccentColor,
+                    .paragraphStyle: p
+                ]
+                result.append(NSAttributedString(string: "▎ ", attributes: barAttrs))
+                appendSpans(spans, font: italicFont, bold: boldFont, color: .secondaryLabelColor, paragraphStyle: p)
+
+            case .codeBlock(let lines):
+                let p = NSMutableParagraphStyle()
+                p.lineSpacing = 2.5
+                p.firstLineHeadIndent = 10
+                p.headIndent = 10
+                p.paragraphSpacing = 10
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: monoFont,
+                    .foregroundColor: baseColor,
+                    .backgroundColor: NSColor.quaternaryLabelColor.withAlphaComponent(0.18),
+                    .paragraphStyle: p
+                ]
+                result.append(NSAttributedString(string: lines.joined(separator: "\n"), attributes: attrs))
+            }
+        }
+
+        return result
+    }
+
+    private func syncControlsState() {
+        if currentError == nil && !latestOutput.isEmpty {
+            setFormattedOutput(latestOutput)
+        } else {
+            let fontSize = CGFloat(settingsStore.current.translationConfig.fontSize)
+            outputTextView?.font = NSFont.systemFont(ofSize: fontSize)
+        }
 
         if let tIdx = TranslationDestination.languages.firstIndex(of: resolvedTarget) {
             targetPopup?.selectItem(at: tIdx)
@@ -586,9 +742,19 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
 
     @objc private func copyOutput() {
         guard !latestOutput.isEmpty, currentError == nil else { return }
+        let cleanText = ArticleDocumentParser.cleanPlainText(from: latestOutput)
         let board = NSPasteboard.general
         board.clearContents()
-        board.setString(latestOutput, forType: .string)
+        board.setString(cleanText, forType: .string)
+
+        let fontSize = CGFloat(settingsStore.current.translationConfig.fontSize)
+        let attr = makeArticleAttributedString(from: latestOutput, baseFontSize: fontSize, baseColor: .labelColor)
+        if let rtfData = try? attr.data(
+            from: NSRange(location: 0, length: attr.length),
+            documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
+        ) {
+            board.setData(rtfData, forType: .rtf)
+        }
 
         copyButton.title = "✓ Скопировано"
         statusLabel.stringValue = "Перевод скопирован в буфер обмена"
@@ -607,7 +773,7 @@ final class TranslatorPopupController: NSObject, NSWindowDelegate {
 
     @objc private func replaceSelection() {
         guard !latestOutput.isEmpty, currentError == nil else { return }
-        let textToInsert = latestOutput
+        let textToInsert = ArticleDocumentParser.cleanPlainText(from: latestOutput)
         hidePanel()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             if textToInsert.count <= 40 {

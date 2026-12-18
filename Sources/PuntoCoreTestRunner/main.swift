@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import PuntoCore
 
@@ -335,6 +336,41 @@ runner.expect(allowedNormalText, "allows normal text without false-positive conf
 
 let trHelp = HelpKnowledgeBase.answerLocally(question: "Как перевести область экрана скриншотом?", runtimeSummary: "OK")
 runner.expect(trHelp.contains("⌃⌥S"), "Help matches translator screenshot topic")
+
+let articleRaw = """
+## Заголовок статьи
+
+Первый **важный** абзац с `кодом`.
+
+- Первый пункт
+- Второй *выделенный* пункт
+1. Нумерованный шаг
+
+> Цитата из текста
+"""
+let parsedArticle = ArticleDocumentParser.parse(articleRaw)
+runner.expectEqual(parsedArticle.count, 6, "parses heading, paragraph, bullets, numbered item, and quote")
+if case .heading(let lvl, let hSpans) = parsedArticle.first {
+    runner.expectEqual(lvl, 2, "heading level 2")
+    runner.expectEqual(hSpans.map(\.text).joined(), "Заголовок статьи", "heading text")
+} else {
+    runner.expect(false, "expected heading block")
+}
+let cleanArticle = ArticleDocumentParser.cleanPlainText(from: articleRaw)
+runner.expect(cleanArticle.contains("Заголовок статьи\n\nПервый важный абзац"), "cleanPlainText strips markdown markers and keeps paragraph spacing")
+runner.expect(cleanArticle.contains("• Первый пункт\n• Второй выделенный пункт"), "cleanPlainText formats bullets cleanly")
+
+let ocrBlocks: [LocalVisionOCR.ObservedTextBlock] = [
+    .init(text: "Main Article Title", boundingBox: CGRect(x: 0.1, y: 0.88, width: 0.45, height: 0.045)),
+    .init(text: "First wrapped sentence that continues", boundingBox: CGRect(x: 0.1, y: 0.78, width: 0.75, height: 0.025)),
+    .init(text: "onto the second line cleanly.", boundingBox: CGRect(x: 0.1, y: 0.748, width: 0.42, height: 0.025)),
+    .init(text: "Second paragraph after gap.", boundingBox: CGRect(x: 0.1, y: 0.65, width: 0.50, height: 0.025)),
+    .init(text: "• First item", boundingBox: CGRect(x: 0.1, y: 0.57, width: 0.25, height: 0.025)),
+    .init(text: "• Second item", boundingBox: CGRect(x: 0.1, y: 0.535, width: 0.28, height: 0.025))
+]
+let reconstructedOCR = LocalVisionOCR.reconstructLayout(ocrBlocks)
+runner.expect(reconstructedOCR.contains("Main Article Title\n\nFirst wrapped sentence that continues onto the second line cleanly.\n\nSecond paragraph after gap."), "OCR layout merges soft wraps and separates heading & paragraphs")
+runner.expect(reconstructedOCR.contains("• First item\n• Second item"), "OCR layout keeps list items on separate lines")
 
 print("PuntoCoreTestRunner: \(runner.passed) passed, \(runner.failed) failed")
 if runner.failed > 0 {
