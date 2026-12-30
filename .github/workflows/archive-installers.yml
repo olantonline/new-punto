@@ -1,0 +1,19 @@
+name: Архив установщиков NewPunto
+on:
+  push:
+    branches: [maintenance/installer-archive-20261230]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Скопировать установщики и проверить скачанные копии
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/archive_installers.py

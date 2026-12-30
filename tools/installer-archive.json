@@ -1,0 +1,17 @@
+{
+  "tag": "v1.1.4",
+  "title": "NewPunto 1.1.4 — установщики",
+  "source_commit": "bc56bd0046ea4c89cf69a5b6936b2cbc4f41b5ea",
+  "files": [
+    {
+      "path": "releases/NewPunto-1.1.4.dmg",
+      "git_blob": "1133e0657e8a10fbb195962cfd152e950417b8ce",
+      "bytes": 15232458
+    },
+    {
+      "path": "releases/NewPunto-1.1.4.pkg",
+      "git_blob": "743a4d11805b1d514b6f21dd02872e7bf662a43c",
+      "bytes": 14601570
+    }
+  ]
+}
