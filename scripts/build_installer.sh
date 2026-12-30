@@ -4,7 +4,6 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="NewPunto"
 BUILD_DIR="$ROOT_DIR/build"
-RELEASES_DIR="$ROOT_DIR/releases"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 DMG_STAGING="$BUILD_DIR/dmg_staging"
 
@@ -13,7 +12,7 @@ DMG_STAGING="$BUILD_DIR/dmg_staging"
 VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_BUNDLE/Contents/Info.plist")"
 BUILD_NUM="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_BUNDLE/Contents/Info.plist")"
 RELEASE_DATE="$(/usr/libexec/PlistBuddy -c "Print :NewPuntoBuildDate" "$APP_BUNDLE/Contents/Info.plist")"
-REPO_RAW_BASE="${NEWPUNTO_REPO_RAW_BASE:-https://raw.githubusercontent.com/olantonline/new-punto/main/releases}"
+RELEASE_BASE="https://github.com/olantonline/new-punto/releases/download/v$VERSION"
 
 DMG_NAME="$APP_NAME-$VERSION.dmg"
 PKG_NAME="$APP_NAME-$VERSION.pkg"
@@ -61,22 +60,18 @@ pkgbuild \
 
 rm -rf "$PKG_ROOT"
 
-# 3. Publish installers and manifest into repository `releases/` folder
-mkdir -p "$RELEASES_DIR"
-rm -f "$RELEASES_DIR"/$APP_NAME-*.dmg "$RELEASES_DIR"/$APP_NAME-*.pkg
-cp "$DMG_PATH" "$RELEASES_DIR/$DMG_NAME"
-cp "$PKG_PATH" "$RELEASES_DIR/$PKG_NAME"
+# 3. Stage installers and manifest in ignored build/. Publish assets before updating releases/latest.json.
 
-DMG_SHA256="$(shasum -a 256 "$RELEASES_DIR/$DMG_NAME" | awk '{print $1}')"
-PKG_SHA256="$(shasum -a 256 "$RELEASES_DIR/$PKG_NAME" | awk '{print $1}')"
+DMG_SHA256="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
+PKG_SHA256="$(shasum -a 256 "$PKG_PATH" | awk '{print $1}')"
 
-cat > "$RELEASES_DIR/latest.json" << EOF
+cat > "$BUILD_DIR/latest.json" << EOF
 {
   "version": "$VERSION",
   "build": $BUILD_NUM,
   "releaseDate": "$RELEASE_DATE",
-  "dmgURL": "$REPO_RAW_BASE/$DMG_NAME",
-  "pkgURL": "$REPO_RAW_BASE/$PKG_NAME",
+  "dmgURL": "$RELEASE_BASE/$DMG_NAME",
+  "pkgURL": "$RELEASE_BASE/$PKG_NAME",
   "sha256": "$PKG_SHA256",
   "pkgSHA256": "$PKG_SHA256",
   "dmgSHA256": "$DMG_SHA256",
@@ -89,5 +84,5 @@ EOF
 rm -rf "$APP_BUNDLE"
 
 echo ""
-echo "Installers created & published to releases/:"
-ls -lh "$RELEASES_DIR/$DMG_NAME" "$RELEASES_DIR/$PKG_NAME" "$RELEASES_DIR/latest.json"
+echo "Installers staged in build/. Publish them to GitHub Releases, then update releases/latest.json (see releases/README.md):"
+ls -lh "$DMG_PATH" "$PKG_PATH" "$BUILD_DIR/latest.json"
